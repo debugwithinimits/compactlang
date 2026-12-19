@@ -23,7 +23,7 @@ CompactLM transpiles them into optimized prompts and automatically replaces your
 ## Installation
 
 ```bash
-git clone https://github.com/parteekjoon/compactlang.git
+git clone https://github.com/debugwithinimits/compactlang.git
 cd compactlang
 pip install -e .
 ```
