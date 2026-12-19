@@ -183,16 +183,19 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
     if provider == "openai":
         from openai import OpenAI
         client = OpenAI(api_key=api_key)
-        def call(system_prompt: str, user_text: str, chosen_model: str) -> tuple[str, dict]:
+        def call(system_prompt: str, user_text: str, chosen_model: str, json_mode: bool = False) -> tuple[str, dict]:
             t0 = time.time()
-            resp = client.chat.completions.create(
-                model=chosen_model,
-                messages=[
+            kwargs: dict[str, Any] = {
+                "model": chosen_model,
+                "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_text},
                 ],
-                temperature=0.2,
-            )
+                "temperature": 0.2,
+            }
+            if json_mode:
+                kwargs["response_format"] = {"type": "json_object"}
+            resp = client.chat.completions.create(**kwargs)
             ms = int((time.time() - t0) * 1000)
             return resp.choices[0].message.content or "", {
                 "input_tokens": getattr(resp.usage, "prompt_tokens", 0),
@@ -203,7 +206,7 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
     if provider == "anthropic":
         import anthropic
         client = anthropic.Anthropic(api_key=api_key)
-        def call(system_prompt: str, user_text: str, chosen_model: str) -> tuple[str, dict]:
+        def call(system_prompt: str, user_text: str, chosen_model: str, json_mode: bool = False) -> tuple[str, dict]:
             t0 = time.time()
             msg = client.messages.create(
                 model=chosen_model,
@@ -219,7 +222,7 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
             }
         return call
     if provider == "google":
-        def call(system_prompt: str, user_text: str, chosen_model: str) -> tuple[str, dict]:
+        def call(system_prompt: str, user_text: str, chosen_model: str, json_mode: bool = False) -> tuple[str, dict]:
             t0 = time.time()
             if api_key.startswith("AQ."):
                 url = (
@@ -231,10 +234,13 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
                     f"https://generativelanguage.googleapis.com/v1beta/models/"
                     f"{chosen_model}:generateContent?key={api_key}"
                 )
+            gen_cfg: dict[str, Any] = {"temperature": 0.2}
+            if json_mode:
+                gen_cfg["responseMimeType"] = "application/json"
             payload = {
                 "system_instruction": {"parts": [{"text": system_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": user_text}]}],
-                "generationConfig": {"temperature": 0.2},
+                "generationConfig": gen_cfg,
             }
             req = urllib.request.Request(
                 url,
@@ -259,9 +265,9 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
             }
         return call
     if provider == "ollama":
-        def call(system_prompt: str, user_text: str, chosen_model: str) -> tuple[str, dict]:
+        def call(system_prompt: str, user_text: str, chosen_model: str, json_mode: bool = False) -> tuple[str, dict]:
             t0 = time.time()
-            payload = {
+            payload: dict[str, Any] = {
                 "model": chosen_model,
                 "messages": [
                     {"role": "system", "content": system_prompt},
@@ -269,8 +275,10 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
                 ],
                 "stream": False,
                 "think": False,
-                "options": {"temperature": 0.2, "num_predict": 512},
+                "options": {"temperature": 0.2, "num_predict": 1024},
             }
+            if json_mode:
+                payload["format"] = "json"
             req = urllib.request.Request(
                 "http://127.0.0.1:11434/api/chat",
                 data=json.dumps(payload).encode("utf-8"),
@@ -317,7 +325,8 @@ def run_live_eval(provider: str, api_key: str = "", model: str | None = None, li
         routed_model = model or select_model(task.compact_spec, task.data, provider=provider, explicit_model=model)[0]
         if provider == "ollama" and not model:
             routed_model = default_model
-        cmp_out, cmp_usage = caller(tmpl.system_prompt, task.data, routed_model)
+        use_json = tmpl.metadata.get("output_format") == "json"
+        cmp_out, cmp_usage = caller(tmpl.system_prompt, task.data, routed_model, json_mode=use_json)
         cmp_eval = evaluate_response(cmp_out, task.expected_format, task.schema, expected_keywords=task.expected_keywords)
 
         results.append({

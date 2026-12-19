@@ -8,11 +8,15 @@ from typing import Any
 
 
 def _strip_json_fences(text: str) -> tuple[str, bool]:
-    """Strip markdown ```json ... ``` fences if present; return (cleaned, had_fence)."""
+    """Strip markdown ```json ... ``` fences or extract outer JSON object/array."""
     stripped = text.strip()
     match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", stripped, re.DOTALL | re.IGNORECASE)
     if match:
         return match.group(1).strip(), True
+    # Fallback: extract first {...} or [...] block if surrounded by prose
+    obj_match = re.search(r"(\{.*\}|\[.*\])", stripped, re.DOTALL)
+    if obj_match and obj_match.group(1) != stripped:
+        return obj_match.group(1).strip(), True
     return stripped, False
 
 

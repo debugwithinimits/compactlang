@@ -201,7 +201,7 @@ class Transpiler:
 
         if compact:
             op_str = "; ".join(op.replace("[Then,]", "").strip() for op in operations if op.replace("[Then,]", "").strip())
-            fmt_map = {"json": "JSON only", "markdown": "Markdown", "csv": "CSV w/ headers", "text": "concise"}
+            fmt_map = {"json": "JSON only", "markdown": "Markdown with headings/bullets", "csv": "CSV w/ headers", "text": "concise"}
             parts = [f"Tasks: {op_str}."] if op_str else []
             if schema:
                 compact_schema = " ".join(schema.split()) if isinstance(schema, str) else ", ".join(f"{k}:{v}" for k, v in schema.items())
