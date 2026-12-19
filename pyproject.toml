@@ -38,4 +38,4 @@ Homepage = "https://github.com/debugwithinimits/compactlang"
 Repository = "https://github.com/debugwithinimits/compactlang"
 
 [tool.setuptools]
-py-modules = ["parser", "transpiler", "state", "engine", "cli", "plugin", "dashboard"]
+py-modules = ["parser", "transpiler", "state", "engine", "cli", "plugin", "dashboard", "compressor", "router", "proxy"]

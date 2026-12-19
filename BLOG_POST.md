@@ -133,7 +133,7 @@ result = engine.execute(
 )
 ```
 
-Or try the interactive demo at [compactlm.dev](https://example.com) — no installation needed.
+Or try the interactive demo in `demo.html` — no API key needed.
 
 ## What's Next
 
@@ -156,4 +156,4 @@ If you're building with LLMs, give it a try. Your wallet will thank you.
 
 ---
 
-*Built by [Parteek](https://github.com/parteekjoon). Star the [repo](https://github.com/parteekjoon/compactlang) if you found this interesting.*
+*Built by [Parteek](https://github.com/debugwithinimits). Star the [repo](https://github.com/debugwithinimits/compactlang) if you found this interesting.*

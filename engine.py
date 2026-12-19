@@ -12,6 +12,8 @@ from typing import Any
 from parser import CompactParser, ParseNode
 from transpiler import Transpiler, PromptTemplate
 from state import StateStore, TaskProfile, OptimizationRecord
+from compressor import compress_data
+from router import select_model
 
 
 class ExecutionEngine:
@@ -42,6 +44,9 @@ class ExecutionEngine:
         deployment_id: str = "default",
         llm_callback: callable | None = None,
         model: str | None = None,
+        auto_route: bool = False,
+        provider: str = "anthropic",
+        compress_data_threshold: int = 0,
     ) -> dict[str, Any]:
         """
         Execute a compact language spec.
@@ -84,8 +89,19 @@ class ExecutionEngine:
         # Apply prompt-level optimizations
         template = self.transpiler.optimize_prompt(template)
 
-        # Override model if specified, or use learned best model
-        effective_model = model or (profile.best_model if profile and profile.best_model else None)
+        # Optional data compression for large payloads
+        if compress_data_threshold > 0 and len(data) > compress_data_threshold:
+            data, comp_meta = compress_data(data, max_chars=compress_data_threshold)
+            template.metadata["data_compression"] = comp_meta
+
+        # Override model if specified, auto-routed, or from learned best model
+        if auto_route and not model:
+            effective_model, route_reason = select_model(
+                spec=spec, data=data, profile=profile, provider=provider, explicit_model=model
+            )
+            template.metadata["route_reason"] = route_reason
+        else:
+            effective_model = model or (profile.best_model if profile and profile.best_model else None)
 
         # 5. If no LLM callback, return the transpiled prompt
         if llm_callback is None:

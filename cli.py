@@ -284,6 +284,19 @@ def cmd_dashboard(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_proxy(args: argparse.Namespace) -> None:
+    """Launch the OpenAI-compatible CompactLM proxy server."""
+    from proxy import serve_proxy
+    serve_proxy(
+        target_url=args.target,
+        host=args.host,
+        port=args.port,
+        db_path=args.db or "compactlang_state.db",
+        deployment_id=args.deployment or "proxy",
+        api_key=args.api_key,
+    )
+
+
 def cmd_history(args: argparse.Namespace) -> None:
     """Show optimization history."""
     db_path = args.db or "compactlang_state.db"
@@ -495,6 +508,13 @@ def main():
     dash_parser.add_argument("--port", type=int, default=8765, help="Port to serve dashboard on (default: 8765)")
     dash_parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     dash_parser.set_defaults(func=cmd_dashboard)
+
+    # proxy
+    proxy_parser = subparsers.add_parser("proxy", help="Run OpenAI-compatible optimizing proxy")
+    proxy_parser.add_argument("--target", default="https://api.openai.com/v1", help="Upstream OpenAI-compatible base URL")
+    proxy_parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    proxy_parser.add_argument("--port", type=int, default=4000, help="Listen port (default: 4000)")
+    proxy_parser.set_defaults(func=cmd_proxy)
 
     # history
     hist_parser = subparsers.add_parser("history", help="Show optimization history")
