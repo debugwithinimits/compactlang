@@ -1,0 +1,152 @@
+{
+  "model": "mock",
+  "tasks_run": 5,
+  "total_tokens_compact": 1039,
+  "total_tokens_natural": 1247,
+  "total_saved": 208,
+  "avg_savings_percent": 8.5,
+  "compression_ratio": 1.2,
+  "avg_quality": 0.0,
+  "results": [
+    {
+      "task_id": "sentiment_1",
+      "task_name": "Sentiment Analysis",
+      "compact": {
+        "prompt_tokens": 220,
+        "output_tokens": 50,
+        "total_tokens": 270,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "natural": {
+        "prompt_tokens": 360,
+        "output_tokens": 50,
+        "total_tokens": 410,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "savings": {
+        "tokens_saved": 140,
+        "percent_saved": 34.1,
+        "compression_ratio": 1.52
+      },
+      "quality": {
+        "score": 0.0,
+        "checks_passed": 0,
+        "checks_total": 5
+      }
+    },
+    {
+      "task_id": "summary_1",
+      "task_name": "Document Summary",
+      "compact": {
+        "prompt_tokens": 186,
+        "output_tokens": 50,
+        "total_tokens": 236,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "natural": {
+        "prompt_tokens": 293,
+        "output_tokens": 50,
+        "total_tokens": 343,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "savings": {
+        "tokens_saved": 107,
+        "percent_saved": 31.2,
+        "compression_ratio": 1.45
+      },
+      "quality": {
+        "score": 0.0,
+        "checks_passed": 0,
+        "checks_total": 3
+      }
+    },
+    {
+      "task_id": "extract_1",
+      "task_name": "Entity Extraction",
+      "compact": {
+        "prompt_tokens": 154,
+        "output_tokens": 50,
+        "total_tokens": 204,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "natural": {
+        "prompt_tokens": 135,
+        "output_tokens": 50,
+        "total_tokens": 185,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "savings": {
+        "tokens_saved": -19,
+        "percent_saved": -10.3,
+        "compression_ratio": 0.91
+      },
+      "quality": {
+        "score": 0.0,
+        "checks_passed": 0,
+        "checks_total": 4
+      }
+    },
+    {
+      "task_id": "classify_1",
+      "task_name": "Text Classification",
+      "compact": {
+        "prompt_tokens": 128,
+        "output_tokens": 50,
+        "total_tokens": 178,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "natural": {
+        "prompt_tokens": 114,
+        "output_tokens": 50,
+        "total_tokens": 164,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "savings": {
+        "tokens_saved": -14,
+        "percent_saved": -8.5,
+        "compression_ratio": 0.92
+      },
+      "quality": {
+        "score": 0.0,
+        "checks_passed": 0,
+        "checks_total": 3
+      }
+    },
+    {
+      "task_id": "code_review_1",
+      "task_name": "Code Review",
+      "compact": {
+        "prompt_tokens": 101,
+        "output_tokens": 50,
+        "total_tokens": 151,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "natural": {
+        "prompt_tokens": 95,
+        "output_tokens": 50,
+        "total_tokens": 145,
+        "latency_ms": 0,
+        "response": "{\"status\": \"mock response\", \"result\": \"This is a simulated response for testing.\"}"
+      },
+      "savings": {
+        "tokens_saved": -6,
+        "percent_saved": -4.1,
+        "compression_ratio": 0.96
+      },
+      "quality": {
+        "score": 0.0,
+        "checks_passed": 0,
+        "checks_total": 2
+      }
+    }
+  ]
+}

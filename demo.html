@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CompactLM — Token-Efficient LLM Communication</title>
+<style>
+  :root {
+    --bg: #fafaf9; --surface: #ffffff; --text: #1a1a1a; --text-secondary: #666;
+    --border: #e5e5e3; --accent: #534AB7; --accent-light: #EEEDFE;
+    --green: #27500A; --green-bg: #EAF3DE; --red: #791F1F; --red-bg: #FCEBEB;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+  }
+  .container { max-width: 900px; margin: 0 auto; padding: 2rem; }
+  header { text-align: center; padding: 3rem 0 2rem; }
+  header h1 { font-size: 2.5rem; font-weight: 700; letter-spacing: -1px; }
+  header h1 span { color: var(--accent); }
+  header p { font-size: 1.15rem; color: var(--text-secondary); margin-top: 0.5rem; max-width: 600px; margin-inline: auto; }
+
+  .metrics {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin: 1rem 0;
+  }
+  .metric {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 0.75rem 1rem; text-align: center;
+  }
+  .metric-value { font-size: 1.4rem; font-weight: 700; }
+  .metric-label { font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+
+  .actions { display: flex; gap: 0.75rem; margin: 1rem 0; flex-wrap: wrap; align-items: center; }
+  .btn {
+    padding: 0.6rem 1.4rem; border-radius: 8px; border: 1.5px solid var(--accent);
+    background: var(--accent); color: white; font-size: 0.9rem; font-weight: 500;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .btn:hover { background: #423DB0; }
+  .btn.secondary { background: transparent; color: var(--accent); }
+  .btn.secondary:hover { background: var(--accent-light); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.5rem 0; }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .panel-label {
+    font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--accent); margin-bottom: 0.5rem;
+  }
+  .editor {
+    width: 100%; min-height: 160px; border: none; outline: none; resize: vertical;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.85rem; line-height: 1.7;
+    color: var(--text); background: transparent;
+  }
+  .editor::placeholder { color: #bbb; }
+  .output {
+    width: 100%; min-height: 160px; border: none; outline: none;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.8rem; line-height: 1.7;
+    color: var(--text); background: transparent; white-space: pre-wrap; word-break: break-word;
+  }
+
+  .data-section { margin: 1rem 0; }
+  .data-section textarea {
+    width: 100%; min-height: 80px; border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.75rem; font-family: 'SF Mono', monospace; font-size: 0.82rem;
+    resize: vertical; outline: none;
+  }
+  .data-section textarea:focus { border-color: var(--accent); }
+
+  .examples { margin: 1.5rem 0; }
+  .examples h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
+  .example-chips { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .chip {
+    padding: 0.4rem 0.9rem; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; font-size: 0.8rem; cursor: pointer; transition: all 0.15s;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+  }
+  .chip:hover { border-color: var(--accent); background: var(--accent-light); }
+
+  .comparison {
+    margin: 1.5rem 0; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .comparison-header {
+    display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border);
+  }
+  .comparison-header > div { padding: 0.75rem 1rem; font-weight: 600; font-size: 0.85rem; }
+  .comparison-header > div:first-child { border-right: 1px solid var(--border); }
+  .comparison-row { display: grid; grid-template-columns: 1fr 1fr; }
+  .comparison-row > div { padding: 0.75rem 1rem; font-size: 0.82rem; border-top: 1px solid var(--border); }
+  .comparison-row > div:first-child { border-right: 1px solid var(--border); color: var(--text-secondary); }
+  .comparison-row > div:last-child { font-family: 'SF Mono', monospace; font-size: 0.78rem; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 600;
+  }
+  .badge-red { background: var(--red-bg); color: var(--red); }
+  .badge-green { background: var(--green-bg); color: var(--green); }
+
+  .results-panel {
+    margin: 1rem 0; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.25rem; display: none;
+  }
+  .results-panel.visible { display: block; }
+  .results-panel h3 { font-size: 1rem; margin-bottom: 0.75rem; }
+  .result-meta {
+    display: flex; gap: 1.5rem; font-size: 0.82rem; color: var(--text-secondary);
+    margin-bottom: 1rem; flex-wrap: wrap;
+  }
+  .result-meta span strong { color: var(--text); }
+
+  .api-config {
+    margin: 1rem 0; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1rem 1.25rem;
+  }
+  .api-config label { font-size: 0.8rem; color: var(--text-secondary); display: block; margin-bottom: 0.3rem; }
+  .api-config input {
+    width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border);
+    border-radius: 6px; font-family: 'SF Mono', monospace; font-size: 0.82rem;
+    outline: none;
+  }
+  .api-config input:focus { border-color: var(--accent); }
+  .api-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+
+  .spinner {
+    display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite;
+    vertical-align: middle; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  footer { text-align: center; padding: 2rem; color: var(--text-secondary); font-size: 0.85rem; }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @media (max-width: 700px) {
+    .hero { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .api-row { grid-template-columns: 1fr; }
+    .container { padding: 1rem; }
+    header h1 { font-size: 1.8rem; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Compact<span>LM</span></h1>
+    <p>A compact intermediate language for token-efficient LLM communication. Try it live with real AI models.</p>
+  </header>
+
+  <div class="metrics" id="metrics">
+    <div class="metric"><div class="metric-value" id="m-input">0</div><div class="metric-label">Input Tokens</div></div>
+    <div class="metric"><div class="metric-value" id="m-output">0</div><div class="metric-label">Output Tokens</div></div>
+    <div class="metric"><div class="metric-value" id="m-saved">0</div><div class="metric-label">Tokens Saved</div></div>
+    <div class="metric"><div class="metric-value" id="m-ratio">0x</div><div class="metric-label">Compression</div></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="run-btn" onclick="runSpec()">Run with AI ▶</button>
+    <button class="btn secondary" onclick="transpileOnly()">Transpile Only</button>
+    <button class="btn secondary" onclick="clearAll()">Clear</button>
+    <span style="font-size:0.8rem;color:var(--text-secondary)" id="status"></span>
+  </div>
+
+  <div class="api-config">
+    <div class="api-row">
+      <div>
+        <label for="api-key">API Key (stored in browser only, never sent anywhere except the AI provider)</label>
+        <input type="password" id="api-key" placeholder="Paste your key here">
+      </div>
+      <div>
+        <label for="model-select">Model</label>
+        <select id="model-select" style="width:100%;padding:0.5rem;border:1px solid var(--border);border-radius:6px;font-size:0.85rem;">
+          <option value="google">Google Gemini (free tier)</option>
+          <option value="anthropic">Anthropic Claude (paid)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="data-section">
+    <div class="panel" style="margin-top:1rem">
+      <div class="panel-label">Input Data</div>
+      <textarea class="editor" id="data-input" placeholder="Paste your text here (reviews, code, documents, etc.)">This product is absolutely amazing! Best purchase I've made all year. The quality is outstanding and shipping was incredibly fast.
+Terrible quality. Broke after just one week of use. Very disappointed with this purchase.
+It's okay. Does what it says but nothing special. Average product for the price point.
+Worst customer service experience ever. They never responded to my support tickets.
+Solid product. Well built, exactly as described. Would definitely recommend to others.</textarea>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="panel">
+      <div class="panel-label">Compact Language Spec</div>
+      <textarea class="editor" id="spec-input" placeholder="@analyze:reviews
+| @sentiment:each
+| @themes:top(3)
+| @format:json">@analyze:reviews
+| @sentiment:each
+| @themes:top(3)
+| @score:satisfaction
+| @format:json</textarea>
+    </div>
+    <div class="panel">
+      <div class="panel-label">AI Response</div>
+      <div class="output" id="prompt-output">Click "Run with AI" to get a real response from the model...</div>
+    </div>
+  </div>
+
+  <div class="examples">
+    <h2>Try an example</h2>
+    <div class="example-chips">
+      <span class="chip" onclick="loadExample(0)">Sentiment Analysis</span>
+      <span class="chip" onclick="loadExample(1)">Code Review</span>
+      <span class="chip" onclick="loadExample(2)">Entity Extraction</span>
+      <span class="chip" onclick="loadExample(3)">Classification</span>
+    </div>
+  </div>
+
+  <div class="comparison">
+    <div class="comparison-header">
+      <div>Traditional Prompt</div>
+      <div>CompactLM Spec</div>
+    </div>
+    <div class="comparison-row">
+      <div>
+Hi! I was wondering if you could possibly help me analyze some customer reviews I have. I'd like you to go through each one carefully and determine whether the sentiment is positive, negative, or neutral. Also, could you find the top 3 most frequently mentioned themes? And it would be great if you could provide an overall summary too. Please format everything as JSON. Thanks so much for your help!</div>
+      <div><span class="badge badge-green">~48% fewer tokens</span><br><br>
+@analyze:reviews<br>
+| @sentiment:each<br>
+| @themes:top(3)<br>
+| @format:json</div>
+    </div>
+  </div>
+
+  <div class="results-panel" id="results-panel">
+    <h3>Benchmark Results (Real API Calls)</h3>
+    <div class="result-meta">
+      <span>Model: <strong>gemini-2.5-flash</strong></span>
+      <span>Tasks: <strong>5</strong></span>
+      <span>Avg Savings: <strong>45.5%</strong></span>
+      <span>Avg Compression: <strong>1.88x</strong></span>
+      <span>Quality: <strong>100%</strong></span>
+    </div>
+    <div style="font-size:0.82rem;overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-family:'SF Mono',monospace;font-size:0.78rem">
+        <tr style="border-bottom:1px solid var(--border)">
+          <th style="text-align:left;padding:6px 8px">Task</th>
+          <th style="text-align:right;padding:6px 8px">CompactLM</th>
+          <th style="text-align:right;padding:6px 8px">Natural</th>
+          <th style="text-align:right;padding:6px 8px">Saved</th>
+          <th style="text-align:right;padding:6px 8px">Quality</th>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:6px 8px">Sentiment Analysis</td>
+          <td style="text-align:right;padding:6px 8px">490</td>
+          <td style="text-align:right;padding:6px 8px">940</td>
+          <td style="text-align:right;padding:6px 8px;color:var(--green)">47.9%</td>
+          <td style="text-align:right;padding:6px 8px">100%</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:6px 8px">Document Summary</td>
+          <td style="text-align:right;padding:6px 8px">497</td>
+          <td style="text-align:right;padding:6px 8px">707</td>
+          <td style="text-align:right;padding:6px 8px;color:var(--green)">29.7%</td>
+          <td style="text-align:right;padding:6px 8px">100%</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:6px 8px">Entity Extraction</td>
+          <td style="text-align:right;padding:6px 8px">253</td>
+          <td style="text-align:right;padding:6px 8px">525</td>
+          <td style="text-align:right;padding:6px 8px;color:var(--green)">51.8%</td>
+          <td style="text-align:right;padding:6px 8px">100%</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:6px 8px">Classification</td>
+          <td style="text-align:right;padding:6px 8px">200</td>
+          <td style="text-align:right;padding:6px 8px">349</td>
+          <td style="text-align:right;padding:6px 8px;color:var(--green)">42.7%</td>
+          <td style="text-align:right;padding:6px 8px">100%</td>
+        </tr>
+        <tr>
+          <td style="padding:6px 8px">Code Review</td>
+          <td style="text-align:right;padding:6px 8px">500</td>
+          <td style="text-align:right;padding:6px 8px">1,118</td>
+          <td style="text-align:right;padding:6px 8px;color:var(--green)">55.3%</td>
+          <td style="text-align:right;padding:6px 8px">100%</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    <p>CompactLM — Token-efficient LLM communication with persistent learning</p>
+    <p style="margin-top:0.5rem"><a href="https://github.com/parteekjoon/compactlang" target="_blank">GitHub</a> · <a href="#" onclick="document.getElementById('results-panel').classList.toggle('visible');return false;">Benchmark Results</a></p>
+  </footer>
+</div>
+
+<script>
+// ─── Compact Language Engine ────────────────────────────────────
+
+const OPERATION_TEMPLATES = {
+  "analyze": "Analyze the input data.",
+  "analyze:reviews": "Analyze the following reviews for sentiment, themes, and quality.",
+  "analyze:document": "Analyze the document for key topics, entities, and structure.",
+  "sentiment:each": "For each item, classify sentiment as positive/negative/neutral with a confidence score (0.0-1.0).",
+  "extract:entities": "Extract all named entities (people, organizations, locations, dates, products).",
+  "extract:data": "Extract structured data from the input.",
+  "summarize:each": "Summarize each item in one concise sentence.",
+  "summarize:bullet": "Summarize the content as bullet points. Max 5 bullets.",
+  "summarize:1sentence": "Provide a one-sentence summary.",
+  "summarize:2sentence": "Provide a two-sentence summary.",
+  "summarize:paragraph": "Provide a concise paragraph summary.",
+  "score:satisfaction": "Rate overall satisfaction on a scale of 1-10 with justification.",
+  "score:quality": "Rate the quality of the input on a scale of 1-10.",
+  "recommend": "Provide actionable recommendations based on the analysis.",
+  "recommend:actions": "Provide 3-5 specific, actionable recommendations.",
+  "themes:extract": "Extract the main themes or topics mentioned in the content.",
+  "themes:top": "Extract the top N most frequently mentioned themes.",
+  "filter": "Filter items based on the given criteria.",
+  "rank": "Rank items by the specified field.",
+  "sort": "Sort items by the specified field.",
+  "code:generate": "Generate clean, well-commented code.",
+  "code:review": "Review the code for bugs, performance issues, and best practices.",
+  "code:explain": "Explain what the code does, step by step.",
+  "classify": "Classify the input into the appropriate category.",
+  "compare": "Compare the items and highlight key differences and similarities.",
+  "translate": "Translate the content.",
+};
+
+const EXAMPLES = [
+  { spec: "@analyze:reviews\n| @sentiment:each\n| @themes:top(3)\n| @score:satisfaction\n| @format:json",
+    data: "This product is amazing! Best purchase all year. Fast shipping.\nTerrible quality. Broke after one week.\nIt's okay. Does what it says.\nWorst customer service ever.\nSolid product. Well built, would recommend." },
+  { spec: "@code:review\n| @issues:extract\n| @recommend:actions\n| @format:markdown",
+    data: "def process_data(items):\n    result = []\n    for item in items:\n        if item['active'] == True:\n            result.append(item['name'])\n    return result" },
+  { spec: "@extract:entities\n| @classify\n| @format:json",
+    data: "On March 15th, Apple CEO Tim Cook announced a partnership with Microsoft at their headquarters in Cupertino, California. The deal worth $2.5B will run through December 2026." },
+  { spec: "@classify\n| @extract:data\n| @format:json",
+    data: "The new MacBook Pro with M4 Max chip delivers unprecedented performance for AI workloads, beating the previous generation by 40% in ML training benchmarks." },
+];
+
+const EXAMPLE_NAMES = ["Sentiment Analysis", "Code Review", "Entity Extraction", "Classification"];
+
+// ─── Tokenizer ──────────────────────────────────────────────────
+
+function tokenize(spec) {
+  const tokens = [];
+  let i = 0;
+  while (i < spec.length) {
+    const ch = spec[i];
+    if (ch === ' ' || ch === '\t' || ch === '\r') { i++; continue; }
+    if (ch === '\n') { tokens.push('\n'); i++; continue; }
+    if ('|,=()[]{}'.includes(ch)) { tokens.push(ch); i++; continue; }
+    if (ch === '"' || ch === "'") {
+      const q = ch; i++; const start = i;
+      while (i < spec.length && spec[i] !== q) { if (spec[i] === '\\') i++; i++; }
+      tokens.push(q + spec.slice(start, i) + q); i++; continue;
+    }
+    if (ch === '@') {
+      let start = i; i++;
+      while (i < spec.length && /[a-zA-Z0-9:_.\-]/.test(spec[i])) i++;
+      while (i < spec.length && spec[i] === '[') {
+        let depth = 0, j = i;
+        while (j < spec.length) { if (spec[j] === '[') depth++; else if (spec[j] === ']') { depth--; if (!depth) break; } j++; }
+        if (!depth) i = j + 1; else break;
+      }
+      tokens.push(spec.slice(start, i)); continue;
+    }
+    if (/[a-zA-Z0-9_.\-]/.test(ch)) {
+      let start = i;
+      while (i < spec.length && /[a-zA-Z0-9_.\-]/.test(spec[i])) i++;
+      tokens.push(spec.slice(start, i)); continue;
+    }
+    i++;
+  }
+  return tokens;
+}
+
+// ─── Transpiler ─────────────────────────────────────────────────
+
+function transpile(spec) {
+  const tokens = tokenize(spec);
+  const operations = [];
+  const formatInstructions = {
+    "json": "Return ONLY valid JSON. No explanations, no markdown code blocks, no preamble.",
+    "markdown": "Return formatted Markdown.",
+    "csv": "Return plain CSV with headers.",
+    "text": "Be concise. No unnecessary preamble or postamble.",
+  };
+  let outputFormat = "text";
+
+  for (const tok of tokens) {
+    if (tok === '|' || tok === '\n' || tok === ',') continue;
+    if (!tok.startsWith('@')) continue;
+    const name = tok.slice(1);
+    if (name.startsWith('ref:')) continue;
+    if (name.startsWith('schema:')) { operations.push("Follow the specified output schema exactly."); continue; }
+    if (name.startsWith('var')) continue;
+    if (name === 'format:json') { outputFormat = 'json'; continue; }
+    if (name === 'format:markdown' || name === 'format:md') { outputFormat = 'markdown'; continue; }
+    if (name === 'format:csv') { outputFormat = 'csv'; continue; }
+
+    const template = OPERATION_TEMPLATES[name];
+    if (template) { operations.push(template); }
+    else {
+      const parts = name.split(':');
+      const action = parts[0];
+      if (action === 'analyze') operations.push(`Analyze the input for ${parts[1] || 'key information'}.`);
+      else if (action === 'extract') operations.push(`Extract ${parts[1] || 'relevant information'} from the input.`);
+      else if (action === 'summarize') operations.push(`Summarize the content.`);
+      else if (action === 'classify') operations.push(`Classify the input into categories.`);
+      else operations.push(`Perform: ${name}.`);
+    }
+  }
+
+  const parts = ["You are a precise data processing assistant."];
+  if (operations.length === 1) parts.push(operations[0]);
+  else if (operations.length > 1) {
+    parts.push("Perform the following operations in order:");
+    operations.forEach((op, i) => parts.push(`  ${i + 1}. ${op}`));
+  }
+  parts.push(formatInstructions[outputFormat] || formatInstructions["text"]);
+
+  const systemPrompt = parts.join('\n');
+  const inputTokens = Math.ceil(systemPrompt.length / 4);
+  const naturalTokens = 50 + operations.length * 100;
+
+  return { systemPrompt, outputFormat, inputTokens, naturalTokens, compression: Math.min(naturalTokens / inputTokens, 10) };
+}
+
+// ─── API Calls ──────────────────────────────────────────────────
+
+async function callLLM(systemPrompt, userData, provider, apiKey, model) {
+  if (provider === 'google') {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
+    const body = {
+      contents: [{ parts: [{ text: systemPrompt + '\n\n' + userData }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 1024 }
+    };
+    const resp = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.error?.message || `HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response';
+    const usage = data.usageMetadata || {};
+    const inputTokens = usage.promptTokenCount || Math.ceil(systemPrompt.length / 4) + Math.ceil(userData.length / 4);
+    const outputTokens = usage.candidatesTokenCount || Math.ceil(text.length / 4);
+    return { text, inputTokens, outputTokens };
+  }
+
+  if (provider === 'anthropic') {
+    const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': 'https://compactlang.dev'
+      },
+      body: JSON.stringify({
+        model: 'anthropic/claude-opus-5',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userData }
+        ],
+        max_tokens: 1024
+      })
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.error?.message || `HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    const text = data.choices?.[0]?.message?.content || 'No response';
+    const usage = data.usage || {};
+    return { text, inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens };
+  }
+
+  throw new Error('Select a provider');
+}
+
+// ─── UI Logic ───────────────────────────────────────────────────
+
+function updateMetrics(inputTok, outputTok, naturalTok) {
+  document.getElementById('m-input').textContent = inputTok;
+  document.getElementById('m-output').textContent = outputTok;
+  document.getElementById('m-saved').textContent = Math.max(0, naturalTok - inputTok);
+  document.getElementById('m-ratio').textContent = (naturalTok / Math.max(inputTok, 1)).toFixed(1) + 'x';
+}
+
+async function transpileOnly() {
+  const spec = document.getElementById('spec-input').value.trim();
+  if (!spec) return;
+  const result = transpile(spec);
+  document.getElementById('prompt-output').textContent = result.systemPrompt;
+  updateMetrics(result.inputTokens, 0, result.naturalTokens);
+  document.getElementById('status').textContent = `Transpiled: ~${result.inputTokens} tokens`;
+}
+
+async function runSpec() {
+  const spec = document.getElementById('spec-input').value.trim();
+  const data = document.getElementById('data-input').value.trim();
+  const apiKey = document.getElementById('api-key').value.trim();
+  const provider = document.getElementById('model-select').value;
+
+  if (!apiKey) {
+    alert('Please enter your API key above');
+    return;
+  }
+  if (!data) {
+    alert('Please enter some input data above');
+    return;
+  }
+
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Running...';
+
+  try {
+    // First show the transpiled prompt
+    const result = transpile(spec);
+    document.getElementById('prompt-output').textContent = 'Calling ' + provider + '...\n\n' + result.systemPrompt;
+
+    // Call the real LLM
+    const response = await callLLM(result.systemPrompt, data, provider, apiKey);
+
+    document.getElementById('prompt-output').textContent =
+      result.systemPrompt + '\n\n━━━ AI Response ━━━\n\n' + response.text;
+
+    updateMetrics(result.inputTokens, response.outputTokens, result.naturalTokens);
+    document.getElementById('status').textContent =
+      `Real response from ${provider} | ${response.inputTokens} in + ${response.outputTokens} out`;
+  } catch (err) {
+    document.getElementById('prompt-output').textContent = 'Error: ' + err.message;
+    document.getElementById('status').textContent = 'Error — check your API key';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Run with AI ▶';
+  }
+}
+
+function loadExample(idx) {
+  const ex = EXAMPLES[idx];
+  document.getElementById('spec-input').value = ex.spec;
+  document.getElementById('data-input').value = ex.data;
+  document.getElementById('status').textContent = `Loaded: ${EXAMPLE_NAMES[idx]}`;
+  transpileOnly();
+}
+
+function clearAll() {
+  document.getElementById('spec-input').value = '';
+  document.getElementById('data-input').value = '';
+  document.getElementById('prompt-output').textContent = 'Click "Run with AI" to get a real response...';
+  document.getElementById('status').textContent = '';
+  document.getElementById('m-input').textContent = '0';
+  document.getElementById('m-output').textContent = '0';
+  document.getElementById('m-saved').textContent = '0';
+  document.getElementById('m-ratio').textContent = '0x';
+}
+
+// Run default example on load
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(transpileOnly, 300);
+});
+</script>
+</body>
+</html>

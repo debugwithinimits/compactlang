@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+.pyo
+*.db
+*.sqlite
+results_real.json
+.DS_Store
