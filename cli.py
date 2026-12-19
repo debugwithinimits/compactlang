@@ -297,6 +297,44 @@ def cmd_proxy(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_install_plugin(args: argparse.Namespace) -> None:
+    """Install the CompactLM Antigravity plugin into ~/.gemini/config/plugins/compactlang."""
+    import shutil
+    repo_dir = Path(__file__).resolve().parent
+    src = repo_dir / "integrations" / "antigravity"
+    if not src.is_dir():
+        print(f"Error: Antigravity plugin bundle not found at {src}")
+        sys.exit(1)
+
+    dest = Path(args.dest).expanduser() if args.dest else Path.home() / ".gemini" / "config" / "plugins" / "compactlang"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(src, dest)
+
+    # Point hooks.json and mcp_config.json at the current Python interpreter (venv-safe).
+    py = sys.executable
+    hooks_path = dest / "hooks.json"
+    if hooks_path.exists():
+        hooks_data = json.loads(hooks_path.read_text(encoding="utf-8"))
+        for cfg in hooks_data.values():
+            for h in cfg.get("PreInvocation", []):
+                h["command"] = f'"{py}" ./hooks/pre_invocation.py'
+        hooks_path.write_text(json.dumps(hooks_data, indent=2) + "\n", encoding="utf-8")
+
+    mcp_path = dest / "mcp_config.json"
+    if mcp_path.exists():
+        mcp_data = json.loads(mcp_path.read_text(encoding="utf-8"))
+        srv = mcp_data.get("mcpServers", {}).get("compactlang-dashboard")
+        if srv is not None:
+            srv["command"] = py
+            srv["args"] = [str(dest / "mcp_server.py")]
+        mcp_path.write_text(json.dumps(mcp_data, indent=2) + "\n", encoding="utf-8")
+
+    print(f"Installed CompactLM Antigravity plugin to: {dest}")
+    print("Refresh or restart Antigravity to load the plugin, hook, and dashboard.")
+
+
 def cmd_history(args: argparse.Namespace) -> None:
     """Show optimization history."""
     db_path = args.db or "compactlang_state.db"
@@ -515,6 +553,11 @@ def main():
     proxy_parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     proxy_parser.add_argument("--port", type=int, default=4000, help="Listen port (default: 4000)")
     proxy_parser.set_defaults(func=cmd_proxy)
+
+    # install-plugin
+    inst_parser = subparsers.add_parser("install-plugin", help="Install Antigravity plugin into ~/.gemini/config/plugins/compactlang")
+    inst_parser.add_argument("--dest", default="", help="Optional custom plugin destination directory")
+    inst_parser.set_defaults(func=cmd_install_plugin)
 
     # history
     hist_parser = subparsers.add_parser("history", help="Show optimization history")
