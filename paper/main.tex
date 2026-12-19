@@ -12,7 +12,7 @@
 \maketitle
 
 \begin{abstract}
-Natural-language prompts mix task specifications with conversational filler, inflating input token counts and obscuring structural constraints. We present \textbf{CompactLM}, a typed intermediate language and stateful prompt compiler that parses piped specifications (e.g., \texttt{@analyze:reviews | @sentiment:each | @format:json}) into an abstract syntax tree, compiles them into telegraphic instructions, optionally compresses input data, and routes queries across model tiers using persistent task profiles. Using exact \texttt{tiktoken} accounting across a 10-task suite, CompactLM's telegraphic compiler reduces instruction tokens by \textbf{39.4\%} on average (95\% CI: [30.5\%, 47.8\%]), whereas naive verbose template expansion can increase token counts. In live multi-model evaluations on \texttt{qwen3:4b} and \texttt{qwen3:8b}, CompactLM reduces both input tokens (\textbf{17.8\%--18.8\%}) and output tokens (\textbf{17.3\%--56.0\%}) while boosting format validity on \texttt{qwen3:4b} from \textbf{20\% to 60\%} and achieving \textbf{100\%} format validity on \texttt{qwen3:8b}.
+Natural-language prompts mix task specifications with conversational filler, inflating input token counts and obscuring structural constraints. We present \textbf{CompactLM}, a typed intermediate language and stateful prompt compiler that parses piped specifications (e.g., \texttt{@analyze:reviews | @sentiment:each | @format:json}) into an abstract syntax tree, compiles them into telegraphic instructions, optionally compresses input data, and routes queries across model tiers using persistent task profiles. Using exact \texttt{tiktoken} accounting across a 10-task suite, CompactLM's telegraphic compiler reduces instruction tokens by \textbf{39.4\%} on average (95\% CI: [30.5\%, 47.8\%]), whereas naive verbose template expansion can increase token counts. In live multi-model evaluations across \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest}, CompactLM consistently reduces both input tokens (\textbf{17.8\%--21.4\%}) and output tokens (\textbf{17.3\%--56.0\%}) while boosting format validity on \texttt{qwen3:4b} from \textbf{20\% to 60\%} and achieving \textbf{100\% format validity and 1.00 quality} on \texttt{gemini-flash-lite-latest}.
 \end{abstract}
 
 \section{Introduction}
@@ -74,15 +74,19 @@ Model & Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) 
 \texttt{qwen3:8b} & Raw English & 110.2 [96.6, 127.0] & 208.4 [62.8, 445.0] & 1.00 [1.00, 1.00] & 100\% \\
 \texttt{qwen3:8b} & Extractive Baseline & 110.2 [96.6, 127.0] & 220.8 [74.8, 446.4] & 1.00 [1.00, 1.00] & 100\% \\
 \texttt{qwen3:8b} & \textbf{CompactLM} & \textbf{90.6 [77.0, 105.0]} & \textbf{172.4 [66.2, 322.0]} & 0.90 [0.70, 1.00] & \textbf{100\%} \\
+\midrule
+\texttt{gemini-flash-lite} & Raw English & 91.8 [78.6, 107.0] & 196.8 [72.2, 378.2] & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{gemini-flash-lite} & Extractive Baseline & 93.0 [80.0, 108.6] & 220.6 [76.0, 444.6] & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{gemini-flash-lite} & \textbf{CompactLM} & \textbf{72.2 [58.0, 87.0]} & \textbf{148.6 [79.0, 204.8]} & \textbf{1.00 [1.00, 1.00]} & \textbf{100\%} \\
 \bottomrule
 \end{tabular}
-\caption{Live 3-way evaluation on \texttt{qwen3:4b} and \texttt{qwen3:8b} across the 5-task core suite.}
+\caption{Live 3-way evaluation on \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest} across the 5-task core suite.}
 \label{tab:live}
 \end{table}
 
 \paragraph{Key Findings.}
 (1) \textit{Telegraphic vs.\ Verbose Compilation:} Naive expansion of DSL operations into polite English sentences (\textit{Verbose DSL}) often exceeds raw prompt length, whereas telegraphic compilation (\textit{Compact DSL}) yields 39.4\% average instruction savings.
-(2) \textit{Input and Output Savings:} On \texttt{qwen3:4b}, CompactLM cuts input tokens by 18.8\% and output tokens by 56.0\% while raising quality ($0.62 \rightarrow 0.82$) and format validity ($20\% \rightarrow 60\%$). On \texttt{qwen3:8b}, all methods reach 100\% format validity, and CompactLM reduces input tokens by 17.8\% and output tokens by 17.3\% at 0.90 quality.
+(2) \textit{Input and Output Savings Across Three Models:} On \texttt{qwen3:4b}, CompactLM cuts input tokens by 18.8\% and output tokens by 56.0\% while raising quality ($0.62 \rightarrow 0.82$) and format validity ($20\% \rightarrow 60\%$). On \texttt{qwen3:8b}, all methods reach 100\% format validity, and CompactLM reduces input tokens by 17.8\% and output tokens by 17.3\% at 0.90 quality. On \texttt{gemini-flash-lite-latest}, CompactLM matches \textbf{1.00 quality} and \textbf{100\% format validity} while cutting input tokens by \textbf{21.4\%} ($91.8 \rightarrow 72.2$) and output tokens by \textbf{24.5\%} ($196.8 \rightarrow 148.6$).
 
 \section{Limitations and Future Work}
 For very short, single-turn natural-language queries, compiling into a structured directive can add tokens rather than save them; CompactLM's gains are realized on multi-operation and schema-constrained workloads. Future work will extend \texttt{eval\_suite.py} JSONL runs to large-scale public benchmarks (GSM8K, HumanEval, CNN/DM) and compare directly against LLMLingua-2, DSPy, and RouteLLM across frontier APIs.

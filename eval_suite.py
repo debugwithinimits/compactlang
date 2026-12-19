@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
@@ -302,16 +303,10 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
     if provider == "google":
         def call(system_prompt: str, user_text: str, chosen_model: str, json_mode: bool = False) -> tuple[str, dict]:
             t0 = time.time()
-            if api_key.startswith("AQ."):
-                url = (
-                    f"https://aiplatform.googleapis.com/v1/publishers/google/models/"
-                    f"{chosen_model}:generateContent?key={api_key}"
-                )
-            else:
-                url = (
-                    f"https://generativelanguage.googleapis.com/v1beta/models/"
-                    f"{chosen_model}:generateContent?key={api_key}"
-                )
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{chosen_model}:generateContent?key={api_key}"
+            )
             gen_cfg: dict[str, Any] = {"temperature": 0.2}
             if json_mode:
                 gen_cfg["responseMimeType"] = "application/json"
@@ -326,8 +321,16 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            for attempt in range(4):
+                try:
+                    with urllib.request.urlopen(req, timeout=60) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code == 429 and attempt < 3:
+                        time.sleep(15 * (attempt + 1))
+                        continue
+                    raise
             ms = int((time.time() - t0) * 1000)
             text = (
                 data.get("candidates", [{}])[0]
@@ -392,7 +395,7 @@ def run_live_eval(
     default_models = {
         "openai": "gpt-4o-mini",
         "anthropic": "claude-sonnet",
-        "google": "gemini-2.5-flash",
+        "google": "gemini-flash-lite-latest",
         "ollama": "qwen3:4b",
     }
     src_tasks = tasks_list or BENCHMARK_TASKS

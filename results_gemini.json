@@ -1,0 +1,171 @@
+{
+  "mode": "live",
+  "provider": "google",
+  "results": [
+    {
+      "task": "sentiment_reviews",
+      "raw": {
+        "input_tokens": 119,
+        "output_tokens": 191,
+        "latency_ms": 47054,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "extractive_baseline": {
+        "input_tokens": 121,
+        "output_tokens": 187,
+        "latency_ms": 1048,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "compactlang": {
+        "input_tokens": 86,
+        "output_tokens": 188,
+        "latency_ms": 1929,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      }
+    },
+    {
+      "task": "entity_extraction",
+      "raw": {
+        "input_tokens": 82,
+        "output_tokens": 97,
+        "latency_ms": 1554,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "extractive_baseline": {
+        "input_tokens": 84,
+        "output_tokens": 97,
+        "latency_ms": 1863,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "compactlang": {
+        "input_tokens": 55,
+        "output_tokens": 180,
+        "latency_ms": 1452,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      }
+    },
+    {
+      "task": "code_review",
+      "raw": {
+        "input_tokens": 89,
+        "output_tokens": 559,
+        "latency_ms": 2544,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "extractive_baseline": {
+        "input_tokens": 90,
+        "output_tokens": 649,
+        "latency_ms": 2441,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "compactlang": {
+        "input_tokens": 75,
+        "output_tokens": 230,
+        "latency_ms": 1157,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      }
+    },
+    {
+      "task": "document_summary",
+      "raw": {
+        "input_tokens": 99,
+        "output_tokens": 107,
+        "latency_ms": 1433,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "extractive_baseline": {
+        "input_tokens": 99,
+        "output_tokens": 138,
+        "latency_ms": 1331,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "compactlang": {
+        "input_tokens": 94,
+        "output_tokens": 114,
+        "latency_ms": 1333,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      }
+    },
+    {
+      "task": "schema_classification",
+      "raw": {
+        "input_tokens": 70,
+        "output_tokens": 30,
+        "latency_ms": 1020,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "extractive_baseline": {
+        "input_tokens": 71,
+        "output_tokens": 32,
+        "latency_ms": 764,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      },
+      "compactlang": {
+        "input_tokens": 51,
+        "output_tokens": 31,
+        "latency_ms": 985,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "gemini-flash-lite-latest"
+      }
+    }
+  ]
+}
