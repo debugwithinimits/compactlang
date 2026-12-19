@@ -258,11 +258,40 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
                 "latency_ms": ms,
             }
         return call
+    if provider == "ollama":
+        def call(system_prompt: str, user_text: str, chosen_model: str) -> tuple[str, dict]:
+            t0 = time.time()
+            payload = {
+                "model": chosen_model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_text},
+                ],
+                "stream": False,
+                "think": False,
+                "options": {"temperature": 0.2, "num_predict": 512},
+            }
+            req = urllib.request.Request(
+                "http://127.0.0.1:11434/api/chat",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            ms = int((time.time() - t0) * 1000)
+            text = data.get("message", {}).get("content", "")
+            return text, {
+                "input_tokens": data.get("prompt_eval_count", 0),
+                "output_tokens": data.get("eval_count", 0),
+                "latency_ms": ms,
+            }
+        return call
     raise ValueError(f"Unsupported provider for live eval: {provider}")
 
 
-def run_live_eval(provider: str, api_key: str, model: str | None = None) -> dict[str, Any]:
-    """Run live comparison (raw_verbose vs compactlang_dsl vs compactlang_routed)."""
+def run_live_eval(provider: str, api_key: str = "", model: str | None = None, limit: int = 0) -> dict[str, Any]:
+    """Run live comparison (raw_verbose vs extractive_baseline vs compactlang)."""
     caller = _make_live_caller(provider, api_key, model)
     parser = CompactParser()
     transpiler = Transpiler()
@@ -272,20 +301,29 @@ def run_live_eval(provider: str, api_key: str, model: str | None = None) -> dict
         "openai": "gpt-4o-mini",
         "anthropic": "claude-sonnet",
         "google": "gemini-2.5-flash",
+        "ollama": "qwen3:4b",
     }
-    for task in BENCHMARK_TASKS:
-        default_model = model or default_models.get(provider, "gemini-2.5-flash")
+    tasks = BENCHMARK_TASKS[:limit] if limit > 0 else BENCHMARK_TASKS
+    for task in tasks:
+        default_model = model or default_models.get(provider, "qwen3:4b")
         raw_out, raw_usage = caller(task.raw_prompt, task.data, default_model)
         raw_eval = evaluate_response(raw_out, task.expected_format, task.schema, expected_keywords=task.expected_keywords)
 
+        ext_prompt, _ = compress_data(task.raw_prompt, max_chars=max(60, len(task.raw_prompt) // 2), keep_ratio=0.55)
+        ext_out, ext_usage = caller(ext_prompt, task.data, default_model)
+        ext_eval = evaluate_response(ext_out, task.expected_format, task.schema, expected_keywords=task.expected_keywords)
+
         tmpl = transpiler.transpile(parser.parse(task.compact_spec), compact=True)
-        routed_model, _ = select_model(task.compact_spec, task.data, provider=provider, explicit_model=model)
+        routed_model = model or select_model(task.compact_spec, task.data, provider=provider, explicit_model=model)[0]
+        if provider == "ollama" and not model:
+            routed_model = default_model
         cmp_out, cmp_usage = caller(tmpl.system_prompt, task.data, routed_model)
         cmp_eval = evaluate_response(cmp_out, task.expected_format, task.schema, expected_keywords=task.expected_keywords)
 
         results.append({
             "task": task.name,
             "raw": {**raw_usage, **raw_eval, "model": default_model},
+            "extractive_baseline": {**ext_usage, **ext_eval, "model": default_model},
             "compactlang": {**cmp_usage, **cmp_eval, "model": routed_model},
         })
 
@@ -295,16 +333,17 @@ def run_live_eval(provider: str, api_key: str, model: str | None = None) -> dict
 def main() -> None:
     ap = argparse.ArgumentParser(description="CompactLM reproducible research benchmark suite")
     ap.add_argument("--offline", action="store_true", help="Run offline tiktoken + routing ablation")
-    ap.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "google"])
+    ap.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "google", "ollama"])
     ap.add_argument("--api-key", default="")
     ap.add_argument("--model", default=None)
+    ap.add_argument("--limit", type=int, default=0, help="Limit number of benchmark tasks")
     ap.add_argument("--out", default="", help="Optional path to write JSON results")
     args = ap.parse_args()
 
-    if args.offline or not args.api_key:
+    if args.offline or (args.provider != "ollama" and not args.api_key):
         report = run_offline_ablation(provider=args.provider)
     else:
-        report = run_live_eval(provider=args.provider, api_key=args.api_key, model=args.model)
+        report = run_live_eval(provider=args.provider, api_key=args.api_key, model=args.model, limit=args.limit)
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:

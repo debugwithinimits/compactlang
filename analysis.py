@@ -72,10 +72,19 @@ def main() -> None:
             print()
             print(to_latex_ablation_table(report))
     else:
-        raw_q = [r["raw"]["quality_score"] for r in report.get("results", [])]
-        cmp_q = [r["compactlang"]["quality_score"] for r in report.get("results", [])]
-        print("Raw quality 95% CI:", bootstrap_ci(raw_q))
-        print("CompactLM quality 95% CI:", bootstrap_ci(cmp_q))
+        results = report.get("results", [])
+        for cond in ("raw", "extractive_baseline", "compactlang"):
+            vals = [r[cond] for r in results if cond in r]
+            if not vals:
+                continue
+            in_tok = [v["input_tokens"] for v in vals]
+            out_tok = [v["output_tokens"] for v in vals]
+            qual = [v["quality_score"] for v in vals]
+            fmt_rate = sum(1 for v in vals if v.get("format_valid")) / len(vals)
+            print(
+                f"{cond:20s} | in_tok={bootstrap_ci(in_tok)} | out_tok={bootstrap_ci(out_tok)} "
+                f"| quality={bootstrap_ci(qual)} | format_valid={fmt_rate:.0%}"
+            )
 
 
 if __name__ == "__main__":
