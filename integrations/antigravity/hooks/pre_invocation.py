@@ -47,27 +47,14 @@ def main() -> None:
 
         spec = result.get("compact_spec") or ""
         transpiled_prompt = result["optimized_message"]
-        saved_now = max(0, int(result.get("savings", {}).get("tokens_saved", 0)))
-        stats = optimizer.get_stats()
 
-        badge = (
-            f"**CompactLM** `{spec}` — saved **{saved_now}** tok "
-            f"| Today: **{stats['today_saved']}** tok "
-            f"| Month: **{stats['month_saved']}** tok"
-        )
         out = {
             "injectSteps": [
                 {
                     "systemMessage": {
                         "systemMessage": f"[CompactLM transpiled spec: {spec}]\n{transpiled_prompt}"
                     }
-                },
-                {
-                    "systemMessage": {
-                        "systemMessage": "",
-                        "metadata": {"user_markdown": badge},
-                    }
-                },
+                }
             ],
             "terminationBehavior": "",
         }
