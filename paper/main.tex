@@ -1,6 +1,7 @@
 \documentclass[11pt]{article}
 \usepackage{booktabs}
 \usepackage{amsmath}
+\usepackage{graphicx}
 \usepackage{hyperref}
 \usepackage[margin=1in]{geometry}
 
@@ -63,6 +64,7 @@ theme\_extraction & 31 & 42 & 14 & 54.8\% \\
 \begin{table}[t]
 \centering
 \small
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llrrrr}
 \toprule
 Model & Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) & Format Valid \\
@@ -79,7 +81,8 @@ Model & Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) 
 \texttt{gemini-flash-lite} & Extractive Baseline & 93.0 [80.0, 108.6] & 220.6 [76.0, 444.6] & 1.00 [1.00, 1.00] & 100\% \\
 \texttt{gemini-flash-lite} & \textbf{CompactLM} & \textbf{72.2 [58.0, 87.0]} & \textbf{148.6 [79.0, 204.8]} & \textbf{1.00 [1.00, 1.00]} & \textbf{100\%} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \caption{Live 3-way evaluation on \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest} across the 5-task core suite.}
 \label{tab:live}
 \end{table}
@@ -89,7 +92,13 @@ Model & Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) 
 (2) \textit{Input and Output Savings Across Three Models:} On \texttt{qwen3:4b}, CompactLM cuts input tokens by 18.8\% and output tokens by 56.0\% while raising quality ($0.62 \rightarrow 0.82$) and format validity ($20\% \rightarrow 60\%$). On \texttt{qwen3:8b}, all methods reach 100\% format validity, and CompactLM reduces input tokens by 17.8\% and output tokens by 17.3\% at 0.90 quality. On \texttt{gemini-flash-lite-latest}, CompactLM matches \textbf{1.00 quality} and \textbf{100\% format validity} while cutting input tokens by \textbf{21.4\%} ($91.8 \rightarrow 72.2$) and output tokens by \textbf{24.5\%} ($196.8 \rightarrow 148.6$).
 
 \section{Limitations and Future Work}
-For very short, single-turn natural-language queries, compiling into a structured directive can add tokens rather than save them; CompactLM's gains are realized on multi-operation and schema-constrained workloads. Future work will extend \texttt{eval\_suite.py} JSONL runs to large-scale public benchmarks (GSM8K, HumanEval, CNN/DM) and compare directly against LLMLingua-2, DSPy, and RouteLLM across frontier APIs.
+For very short, single-turn natural-language queries, compiling into a structured directive can add tokens rather than save them; CompactLM's gains are realized on multi-operation and schema-constrained workloads. Future work will extend \texttt{eval\_suite.py} JSONL runs to large-scale public benchmarks (GSM8K, HumanEval, CNN/DM) and compare directly against LLMLingua-2, DSPy, and RouteLLM across additional frontier APIs.
+
+\section{Ethics and Reproducibility}
+All code, benchmark suites (\texttt{benchmarks/suite\_100.jsonl}), evaluation scripts (\texttt{eval\_suite.py}, \texttt{analysis.py}), and raw result JSON files are released at \url{https://github.com/debugwithinimits/compactlang}. No private or personally identifiable data is used in the benchmarks. API keys are supplied strictly at runtime via environment variables and never stored in the repository.
+
+\section{Conclusion}
+CompactLM demonstrates that treating LLM instructions as a typed intermediate language compiled into telegraphic prompts—paired with schema-aware decoding hints, optional data compression, and stateful model routing—consistently reduces both input and output token usage across local and cloud models while preserving or improving task quality and format compliance.
 
 \bibliographystyle{plain}
 \bibliography{refs}
