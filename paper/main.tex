@@ -12,24 +12,28 @@
 \maketitle
 
 \begin{abstract}
-Natural-language prompts mix task specifications with conversational filler, inflating input token counts and obscuring structural constraints. We present \textbf{CompactLM}, a typed intermediate language and stateful prompt compiler that parses piped specifications (e.g., \texttt{@analyze:reviews | @sentiment:each | @format:json}) into an abstract syntax tree, compiles them into telegraphic instructions, optionally compresses input data, and routes queries across model tiers using persistent task profiles. Using exact \texttt{tiktoken} accounting on a five-task evaluation suite, CompactLM's compact compiler reduces instruction tokens by \textbf{46.8\%} on average compared to natural-language prompts, while a naive verbose template expansion increases token counts by 23.4\%---highlighting the importance of telegraphic compilation.
+Natural-language prompts mix task specifications with conversational filler, inflating input token counts and obscuring structural constraints. We present \textbf{CompactLM}, a typed intermediate language and stateful prompt compiler that parses piped specifications (e.g., \texttt{@analyze:reviews | @sentiment:each | @format:json}) into an abstract syntax tree, compiles them into telegraphic instructions, optionally compresses input data, and routes queries across model tiers using persistent task profiles. Using exact \texttt{tiktoken} accounting across a 10-task suite, CompactLM's telegraphic compiler reduces instruction tokens by \textbf{39.4\%} on average (95\% CI: [30.5\%, 47.8\%]), whereas naive verbose template expansion can increase token counts. In live multi-model evaluations on \texttt{qwen3:4b} and \texttt{qwen3:8b}, CompactLM reduces both input tokens (\textbf{17.8\%--18.8\%}) and output tokens (\textbf{17.3\%--56.0\%}) while boosting format validity on \texttt{qwen3:4b} from \textbf{20\% to 60\%} and achieving \textbf{100\%} format validity on \texttt{qwen3:8b}.
 \end{abstract}
 
 \section{Introduction}
-Large language model (LLM) applications routinely send verbose natural-language system instructions on every request. Existing approaches address parts of this inefficiency independently: prompt compression methods such as LLMLingua~\cite{jiang2023llmlingua} prune tokens post hoc without persistent task memory, while routers such as RouteLLM~\cite{ong2024routellm} select models without compiling structured specifications.
+Large language model (LLM) applications routinely transmit verbose natural-language system instructions on every request. Existing approaches address parts of this inefficiency independently: prompt compression methods such as LLMLingua~\cite{jiang2023llmlingua} and LLMLingua-2~\cite{pan2024llmlingua2} prune tokens post hoc without persistent task memory, declarative frameworks such as DSPy~\cite{khattab2024dspy} optimize multi-step pipelines without a compact user-facing DSL, and routers such as RouteLLM~\cite{ong2024routellm} select models without compiling structured specifications.
 
 CompactLM unifies three components into a single runtime:
 \begin{enumerate}
   \item A \textbf{typed DSL and AST parser} (\texttt{parser.py}) for composable task pipelines and explicit output schemas.
-  \item A \textbf{telegraphic compiler} (\texttt{transpiler.py}) and \textbf{extractive data compressor} (\texttt{compressor.py}).
-  \item A \textbf{stateful execution engine and router} (\texttt{state.py}, \texttt{router.py}) backed by SQLite that tracks exact token savings, objective quality scores (\texttt{evaluator.py}), and per-task model performance.
+  \item A \textbf{telegraphic compiler} (\texttt{transpiler.py}) and \textbf{extractive/sliding-window compressor} (\texttt{compressor.py}).
+  \item A \textbf{stateful execution engine and router} (\texttt{state.py}, \texttt{router.py}) backed by SQLite that tracks daily/monthly token savings, objective quality scores (\texttt{evaluator.py}), and per-task model performance.
 \end{enumerate}
 
-\section{Method}
-Given a specification $s$ and input data $d$, CompactLM parses $s$ into an AST $T = \mathrm{Parse}(s)$ consisting of operation nodes, pipe transitions, and schema declarations. The compiler maps $T$ to a dense prompt $p = \mathrm{Compile}(T, \text{compact}=\text{true})$. When $|d|$ exceeds a threshold $\tau$, an extractive scorer selects high-density sentences while preserving order. Finally, the router chooses a model tier $m \in \{\text{fast}, \text{medium}, \text{complex}\}$ based on learned task profiles (when $\bar{q} \ge 0.85$) or static complexity features.
+\section{Related Work}
+\paragraph{Prompt Compression.} Token-pruning methods~\cite{jiang2023llmlingua,pan2024llmlingua2} remove low-information tokens from existing prompts using perplexity or distilled classifiers. CompactLM is complementary: rather than compressing prose after it is written, users or middleware emit a structured specification that compiles directly to telegraphic instructions.
+\paragraph{Programmatic LM Pipelines and Routing.} DSPy~\cite{khattab2024dspy} compiles declarative signatures via few-shot optimization, while RouteLLM~\cite{ong2024routellm} routes between strong and weak models. CompactLM combines lightweight DSL compilation with complexity- and history-driven model routing in a zero-dependency runtime.
 
-\section{Experimental Setup and Preliminary Results}
-We evaluate instruction token counts using exact \texttt{tiktoken} (\texttt{gpt-4o}) encoding across five representative tasks: sentiment analysis, named-entity extraction, code review, document summarization, and schema-constrained classification (\texttt{eval\_suite.py}).
+\section{Method}
+Given a specification $s$ and input data $d$, CompactLM parses $s$ into an AST $T = \mathrm{Parse}(s)$ consisting of operation nodes, pipe transitions, and schema declarations. The compiler maps $T$ to a dense prompt $p = \mathrm{Compile}(T, \text{compact}=\text{true})$ and emits structured decoding hints (e.g., JSON mode when \texttt{@format:json} is present). When $|d|$ exceeds a threshold $\tau$, an extractive scorer selects high-density sentences while preserving order; in multi-turn sessions, a sliding window preserves system instructions and recent turns within a token budget. Finally, the router selects a model tier $m \in \{\text{fast}, \text{medium}, \text{complex}\}$ based on learned task profiles (when $\bar{q} \ge 0.85$) or static complexity features.
+
+\section{Experimental Setup and Results}
+We evaluate CompactLM using exact \texttt{tiktoken} (\texttt{gpt-4o}) instruction counts across 10 diverse tasks (\texttt{eval\_suite.py}), and run live 3-way comparisons (\textit{Raw English}, \textit{Extractive Compression} baseline, and \textit{CompactLM}) on local \texttt{qwen3:4b} and \texttt{qwen3:8b} (\texttt{num\_predict}=1024, $T=0.2$).
 
 \begin{table}[t]
 \centering
@@ -40,21 +44,21 @@ Task & Raw & Verbose DSL & Compact DSL & Savings (\%) \\
 \midrule
 sentiment\_reviews & 72 & 98 & 39 & 45.8\% \\
 entity\_extraction & 48 & 40 & 20 & 58.3\% \\
-code\_review & 44 & 50 & 23 & 47.7\% \\
-document\_summary & 34 & 53 & 21 & 38.2\% \\
+code\_review & 44 & 50 & 31 & 29.5\% \\
+document\_summary & 34 & 53 & 29 & 14.7\% \\
 schema\_classification & 43 & 55 & 24 & 44.2\% \\
+satisfaction\_scoring & 35 & 39 & 15 & 57.1\% \\
+product\_comparison & 30 & 22 & 20 & 33.3\% \\
+code\_generation & 27 & 20 & 18 & 33.3\% \\
+code\_explanation & 26 & 22 & 20 & 23.1\% \\
+theme\_extraction & 31 & 42 & 14 & 54.8\% \\
 \midrule
-\textbf{Average} & — & — & — & \textbf{46.8\%} \\
+\textbf{Average (95\% CI)} & — & — & — & \textbf{39.4\% [30.5, 47.8]} \\
 \bottomrule
 \end{tabular}
-\caption{Exact \texttt{tiktoken} instruction token counts across tasks.}
+\caption{Exact \texttt{tiktoken} instruction token counts across 10 tasks.}
 \label{tab:ablation}
 \end{table}
-
-\paragraph{Key Ablation Finding.} Naive expansion of DSL operations into polite English sentences (\textit{Verbose DSL}) uses 296 total instruction tokens versus 241 for raw prompts. Switching to telegraphic compilation (\textit{Compact DSL}) reduces total instruction tokens to 127 (46.8\% average savings).
-
-\paragraph{Live Multi-Model Evaluation (\texttt{qwen3:4b} and \texttt{qwen3:8b}).}
-We evaluate all five tasks live on \texttt{qwen3:4b} and \texttt{qwen3:8b} (via Ollama, \texttt{num\_predict}=1024, $T=0.2$) comparing \textit{Raw English}, an \textit{Extractive Compression} baseline, and \textit{CompactLM} (\texttt{compact=True} with schema/format-enforced JSON decoding when \texttt{@format:json} is declared). Table~\ref{tab:live} reports mean input tokens, output tokens, objective quality (\texttt{evaluator.py}), and 95\% bootstrap confidence intervals (\texttt{analysis.py}).
 
 \begin{table}[t]
 \centering
@@ -72,14 +76,16 @@ Model & Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) 
 \texttt{qwen3:8b} & \textbf{CompactLM} & \textbf{90.6 [77.0, 105.0]} & \textbf{172.4 [66.2, 322.0]} & 0.90 [0.70, 1.00] & \textbf{100\%} \\
 \bottomrule
 \end{tabular}
-\caption{Live 3-way evaluation on \texttt{qwen3:4b} and \texttt{qwen3:8b} across the 5-task suite (input tokens include system instructions and task data).}
+\caption{Live 3-way evaluation on \texttt{qwen3:4b} and \texttt{qwen3:8b} across the 5-task core suite.}
 \label{tab:live}
 \end{table}
 
-Across both model scales, CompactLM consistently reduces both input and output token consumption: on \texttt{qwen3:4b}, it cuts input tokens by \textbf{18.8\%} and output tokens by \textbf{56.0\%} while raising mean quality (\textbf{0.62 $\rightarrow$ 0.82}) and format validity (\textbf{20\% $\rightarrow$ 60\%}); on \texttt{qwen3:8b}, all methods reach \textbf{100\%} format validity, and CompactLM reduces input tokens by \textbf{17.8\%} and output tokens by \textbf{17.3\%} at 0.90 quality.
+\paragraph{Key Findings.}
+(1) \textit{Telegraphic vs.\ Verbose Compilation:} Naive expansion of DSL operations into polite English sentences (\textit{Verbose DSL}) often exceeds raw prompt length, whereas telegraphic compilation (\textit{Compact DSL}) yields 39.4\% average instruction savings.
+(2) \textit{Input and Output Savings:} On \texttt{qwen3:4b}, CompactLM cuts input tokens by 18.8\% and output tokens by 56.0\% while raising quality ($0.62 \rightarrow 0.82$) and format validity ($20\% \rightarrow 60\%$). On \texttt{qwen3:8b}, all methods reach 100\% format validity, and CompactLM reduces input tokens by 17.8\% and output tokens by 17.3\% at 0.90 quality.
 
-\section{Limitations}
-For very short, single-turn natural-language queries, compiling into a structured directive can add tokens rather than save them; CompactLM's token savings are realized on multi-operation and schema-constrained workloads. Live quality-parity benchmarks against LLMLingua-2, DSPy, and RouteLLM on standard public datasets remain future work.
+\section{Limitations and Future Work}
+For very short, single-turn natural-language queries, compiling into a structured directive can add tokens rather than save them; CompactLM's gains are realized on multi-operation and schema-constrained workloads. Future work will extend \texttt{eval\_suite.py} JSONL runs to large-scale public benchmarks (GSM8K, HumanEval, CNN/DM) and compare directly against LLMLingua-2, DSPy, and RouteLLM across frontier APIs.
 
 \bibliographystyle{plain}
 \bibliography{refs}

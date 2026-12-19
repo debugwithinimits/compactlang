@@ -120,16 +120,94 @@ BENCHMARK_TASKS: list[EvalTask] = [
         expected_keywords=["category", "priority"],
         schema={"category": "str", "priority": "str", "confidence": "f64"},
     ),
+    EvalTask(
+        name="satisfaction_scoring",
+        raw_prompt=(
+            "Please read the following user feedback carefully, rate overall satisfaction on a scale "
+            "from 1 to 10 with a brief justification, and return ONLY valid JSON with no markdown fences."
+        ),
+        compact_spec="@score:satisfaction | @format:json",
+        data="Onboarding was fast and intuitive, though exporting PDF reports took two tries.",
+        expected_format="json",
+        expected_keywords=["satisfaction", "score"],
+    ),
+    EvalTask(
+        name="product_comparison",
+        raw_prompt=(
+            "Could you please compare the two cloud deployment options below, highlighting the key "
+            "differences and similarities, and format your answer as clean Markdown with headings and bullets?"
+        ),
+        compact_spec="@compare | @format:markdown",
+        data="Option A: Managed Kubernetes ($240/mo, auto-scaling, multi-AZ). Option B: Serverless Containers ($45/mo base, scale-to-zero, cold starts ~400ms).",
+        expected_format="markdown",
+        expected_keywords=["Kubernetes", "Serverless"],
+    ),
+    EvalTask(
+        name="code_generation",
+        raw_prompt=(
+            "Please write a clean, well-commented Python function that validates whether a string is a "
+            "valid email address and format the response in Markdown."
+        ),
+        compact_spec="@code:generate | @format:markdown",
+        data="Function name: is_valid_email(email: str) -> bool",
+        expected_format="markdown",
+        expected_keywords=["def is_valid_email", "bool"],
+    ),
+    EvalTask(
+        name="code_explanation",
+        raw_prompt=(
+            "Could you please explain what the following Python snippet does step by step, and format "
+            "your explanation clearly using Markdown headings and bullet points?"
+        ),
+        compact_spec="@code:explain | @format:markdown",
+        data="def chunks(xs, n):\n    for i in range(0, len(xs), n):\n        yield xs[i:i+n]",
+        expected_format="markdown",
+        expected_keywords=["yield", "chunks"],
+    ),
+    EvalTask(
+        name="theme_extraction",
+        raw_prompt=(
+            "Please analyze the following customer interview notes, extract the top 3 most frequently "
+            "mentioned themes, and return ONLY valid JSON with no preamble or extra text."
+        ),
+        compact_spec="@themes:extract(top=3) | @format:json",
+        data="Users love the keyboard shortcuts and dark mode, but repeatedly asked for offline sync and faster CSV exports.",
+        expected_format="json",
+        expected_keywords=["offline", "shortcuts"],
+    ),
 ]
 
 
-def run_offline_ablation(provider: str = "anthropic") -> dict[str, Any]:
-    """Run deterministic token-accounting & routing ablation across all benchmark tasks."""
+def load_tasks_from_jsonl(path: str) -> list[EvalTask]:
+    """Load custom evaluation tasks (e.g. GSM8K/HumanEval/CNN-DM exports) from JSONL."""
+    tasks: list[EvalTask] = []
+    with open(path, "r", encoding="utf-8") as f:
+        for idx, line in enumerate(f):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            tasks.append(
+                EvalTask(
+                    name=row.get("name", f"task_{idx}"),
+                    raw_prompt=row["raw_prompt"],
+                    compact_spec=row["compact_spec"],
+                    data=row.get("data", ""),
+                    expected_format=row.get("expected_format", "text"),
+                    expected_keywords=row.get("expected_keywords", []),
+                    schema=row.get("schema"),
+                )
+            )
+    return tasks
+
+
+def run_offline_ablation(provider: str = "anthropic", tasks: list[EvalTask] | None = None) -> dict[str, Any]:
+    """Run deterministic token-accounting & routing ablation across benchmark tasks."""
     parser = CompactParser()
     transpiler = Transpiler()
     rows: list[dict[str, Any]] = []
+    eval_tasks = tasks or BENCHMARK_TASKS
 
-    for task in BENCHMARK_TASKS:
+    for task in eval_tasks:
         raw_instr_tokens = count_tokens(task.raw_prompt)
         data_tokens = count_tokens(task.data)
 
@@ -298,7 +376,13 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
     raise ValueError(f"Unsupported provider for live eval: {provider}")
 
 
-def run_live_eval(provider: str, api_key: str = "", model: str | None = None, limit: int = 0) -> dict[str, Any]:
+def run_live_eval(
+    provider: str,
+    api_key: str = "",
+    model: str | None = None,
+    limit: int = 0,
+    tasks_list: list[EvalTask] | None = None,
+) -> dict[str, Any]:
     """Run live comparison (raw_verbose vs extractive_baseline vs compactlang)."""
     caller = _make_live_caller(provider, api_key, model)
     parser = CompactParser()
@@ -311,7 +395,8 @@ def run_live_eval(provider: str, api_key: str = "", model: str | None = None, li
         "google": "gemini-2.5-flash",
         "ollama": "qwen3:4b",
     }
-    tasks = BENCHMARK_TASKS[:limit] if limit > 0 else BENCHMARK_TASKS
+    src_tasks = tasks_list or BENCHMARK_TASKS
+    tasks = src_tasks[:limit] if limit > 0 else src_tasks
     for task in tasks:
         default_model = model or default_models.get(provider, "qwen3:4b")
         raw_out, raw_usage = caller(task.raw_prompt, task.data, default_model)
@@ -346,13 +431,18 @@ def main() -> None:
     ap.add_argument("--api-key", default="")
     ap.add_argument("--model", default=None)
     ap.add_argument("--limit", type=int, default=0, help="Limit number of benchmark tasks")
+    ap.add_argument("--dataset", default="", help="Optional path to custom JSONL dataset")
     ap.add_argument("--out", default="", help="Optional path to write JSON results")
     args = ap.parse_args()
 
+    loaded = load_tasks_from_jsonl(args.dataset) if args.dataset else BENCHMARK_TASKS
+    if args.limit > 0:
+        loaded = loaded[:args.limit]
+
     if args.offline or (args.provider != "ollama" and not args.api_key):
-        report = run_offline_ablation(provider=args.provider)
+        report = run_offline_ablation(provider=args.provider, tasks=loaded)
     else:
-        report = run_live_eval(provider=args.provider, api_key=args.api_key, model=args.model, limit=args.limit)
+        report = run_live_eval(provider=args.provider, api_key=args.api_key, model=args.model, limit=args.limit, tasks_list=loaded)
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
