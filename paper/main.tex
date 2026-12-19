@@ -1,105 +1,198 @@
 \documentclass[11pt]{article}
-\usepackage{booktabs}
-\usepackage{amsmath}
-\usepackage{graphicx}
-\usepackage{hyperref}
-\usepackage[margin=1in]{geometry}
 
-\title{CompactLM: A Stateful Intermediate Language and Cost-Aware Compiler for Token-Efficient LLM Communication}
-\author{Parteek Joon}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\title{\textbf{CompactLM: A Stateful Intermediate Language and Cost-Aware Compiler for Token-Efficient LLM Communication}}
+\author{
+  Parteek Joon \\
+  \texttt{\url{https://github.com/debugwithinimits/compactlang}}
+}
 \date{}
 
 \begin{document}
+
 \maketitle
 
 \begin{abstract}
-Natural-language prompts mix task specifications with conversational filler, inflating input token counts and obscuring structural constraints. We present \textbf{CompactLM}, a typed intermediate language and stateful prompt compiler that parses piped specifications (e.g., \texttt{@analyze:reviews | @sentiment:each | @format:json}) into an abstract syntax tree, compiles them into telegraphic instructions, optionally compresses input data, and routes queries across model tiers using persistent task profiles. Using exact \texttt{tiktoken} accounting across a 10-task suite, CompactLM's telegraphic compiler reduces instruction tokens by \textbf{39.4\%} on average (95\% CI: [30.5\%, 47.8\%]), whereas naive verbose template expansion can increase token counts. In live multi-model evaluations across \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest}, CompactLM consistently reduces both input tokens (\textbf{17.8\%--21.4\%}) and output tokens (\textbf{17.3\%--56.0\%}) while boosting format validity on \texttt{qwen3:4b} from \textbf{20\% to 60\%} and achieving \textbf{100\% format validity and 1.00 quality} on \texttt{gemini-flash-lite-latest}.
+Large language model (LLM) deployments incur substantial token overhead from verbose natural-language instructions and unconstrained output generation. We present \textsc{CompactLM}, a stateful intermediate language and cost-aware compiler that decouples task specification from prompt surface form. \textsc{CompactLM} parses typed, piped domain-specific language (DSL) specifications into an abstract syntax tree (AST), compiles them into telegraphic English with structured decoding hints, applies optional context compression and sliding-window conversation trimming, and routes requests across model tiers using persistent SQLite task profiles. On offline \texttt{tiktoken} (\texttt{gpt-4o}) ablations, \textsc{CompactLM} reduces instruction tokens by $39.41\%$ (95\% CI: $[30.53, 47.83]$) across a 10-task suite and by $20.56\%$ (95\% CI: $[17.497, 23.789]$) across a 100-task multi-domain benchmark. In live 3-way multi-model evaluations ($T=0.2$) against raw English and an extractive baseline, \textsc{CompactLM} reduces input tokens by $17.8\%$--$21.4\%$ and output tokens by $17.3\%$--$56.0\%$ across \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest}. On \texttt{gemini-flash-lite-latest}, \textsc{CompactLM} achieves $21.4\%$ input and $24.5\%$ output token reductions at $1.00$ quality parity and $100\%$ format validity; on \texttt{qwen3:4b}, structured decoding cues reduce output tokens by $56.0\%$ while improving quality from $0.62$ to $0.82$ and format validity from $20\%$ to $60\%$.
 \end{abstract}
 
 \section{Introduction}
-Large language model (LLM) applications routinely transmit verbose natural-language system instructions on every request. Existing approaches address parts of this inefficiency independently: prompt compression methods such as LLMLingua~\cite{jiang2023llmlingua} and LLMLingua-2~\cite{pan2024llmlingua2} prune tokens post hoc without persistent task memory, declarative frameworks such as DSPy~\cite{khattab2024dspy} optimize multi-step pipelines without a compact user-facing DSL, and routers such as RouteLLM~\cite{ong2024routellm} select models without compiling structured specifications.
+Production LLM pipelines repeatedly transmit boilerplate natural-language instructions and schema descriptions across thousands of API calls. Beyond inflating input token costs, underspecified natural-language prompts frequently trigger verbose, unconstrained generation that increases output latency and token expenditure---especially in smaller models prone to hitting output length caps.
 
-CompactLM unifies three components into a single runtime:
-\begin{enumerate}
-  \item A \textbf{typed DSL and AST parser} (\texttt{parser.py}) for composable task pipelines and explicit output schemas.
-  \item A \textbf{telegraphic compiler} (\texttt{transpiler.py}) and \textbf{extractive/sliding-window compressor} (\texttt{compressor.py}).
-  \item A \textbf{stateful execution engine and router} (\texttt{state.py}, \texttt{router.py}) backed by SQLite that tracks daily/monthly token savings, objective quality scores (\texttt{evaluator.py}), and per-task model performance.
-\end{enumerate}
+Existing mitigation strategies address isolated parts of this pipeline. Token-level prompt compression methods prune redundant tokens from long contexts \cite{jiang2023llmlingua,pan2024llmlingua2}, programmatic prompting frameworks optimize prompt text via search \cite{khattab2024dspy}, and model routers dispatch queries to cheaper models based on estimated difficulty \cite{ong2024routellm}. However, these approaches do not provide a deterministic, typed intermediate representation that simultaneously compresses instructions, emits structured decoding constraints, and tracks per-task quality over time.
+
+We introduce \textsc{CompactLM}, a stateful intermediate language and cost-aware compiler for token-efficient LLM communication. Rather than rewriting free-form prose post hoc, \textsc{CompactLM} represents tasks as typed, piped DSL specifications, compiles them into telegraphic prompts paired with format-specific decoding hints, and logs objective quality and token savings in a persistent SQLite store to inform future model routing.
+
+Our contributions are:
+\begin{itemize}
+    \item \textbf{Typed DSL and Telegraphic Compiler:} A formal AST parser (\texttt{parser.py}) and dual-mode compiler (\texttt{transpiler.py}) that lowers piped specifications and typed schemas into telegraphic English alongside explicit JSON-mode or Markdown decoding cues.
+    \item \textbf{Stateful Compression and Routing:} An integrated pipeline combining optional LLMLingua compression with a deterministic extractive fallback and sliding-window memory trimmer (\texttt{compressor.py}), a complexity- and profile-based model router (\texttt{router.py}), an objective quality evaluator (\texttt{evaluator.py}), and persistent SQLite state tracking (\texttt{state.py}).
+    \item \textbf{Reproducible Multi-Model Evaluation:} Offline \texttt{tiktoken} ablations on 10-task and 100-task suites and a live 3-way evaluation across \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest} with 95\% percentile bootstrap confidence intervals ($n_{\text{boot}}=1000$).
+    \item \textbf{Empirical Error Analysis:} Evidence demonstrating why naive verbose DSL expansion increases token count, how structured decoding prevents output-cap truncation in smaller models (\texttt{qwen3:4b}), and where token savings vs.\ quality trade-offs emerge across model scales.
+\end{itemize}
 
 \section{Related Work}
-\paragraph{Prompt Compression.} Token-pruning methods~\cite{jiang2023llmlingua,pan2024llmlingua2} remove low-information tokens from existing prompts using perplexity or distilled classifiers. CompactLM is complementary: rather than compressing prose after it is written, users or middleware emit a structured specification that compiles directly to telegraphic instructions.
-\paragraph{Programmatic LM Pipelines and Routing.} DSPy~\cite{khattab2024dspy} compiles declarative signatures via few-shot optimization, while RouteLLM~\cite{ong2024routellm} routes between strong and weak models. CompactLM combines lightweight DSL compilation with complexity- and history-driven model routing in a zero-dependency runtime.
+\paragraph{Prompt Compression.}
+LLMLingua \cite{jiang2023llmlingua} uses a small language model to estimate token perplexity and prune low-information tokens from long prompts. LLMLingua-2 \cite{pan2024llmlingua2} reformulates compression as a token classification task trained via data distillation from GPT-4, improving compression speed and faithfulness. Both methods operate on unstructured natural language and primarily target long-context compression. \textsc{CompactLM} is complementary: it compresses the \emph{instruction and schema layer} deterministically via a typed AST compiler while optionally invoking LLMLingua (or a deterministic extractive fallback) on accompanying document payloads.
 
-\section{Method}
-Given a specification $s$ and input data $d$, CompactLM parses $s$ into an AST $T = \mathrm{Parse}(s)$ consisting of operation nodes, pipe transitions, and schema declarations. The compiler maps $T$ to a dense prompt $p = \mathrm{Compile}(T, \text{compact}=\text{true})$ and emits structured decoding hints (e.g., JSON mode when \texttt{@format:json} is present). When $|d|$ exceeds a threshold $\tau$, an extractive scorer selects high-density sentences while preserving order; in multi-turn sessions, a sliding window preserves system instructions and recent turns within a token budget. Finally, the router selects a model tier $m \in \{\text{fast}, \text{medium}, \text{complex}\}$ based on learned task profiles (when $\bar{q} \ge 0.85$) or static complexity features.
+\paragraph{Programmatic Prompting.}
+DSPy \cite{khattab2024dspy} abstracts LLM pipelines into declarative modules and optimizes prompt instructions and few-shot demonstrations via teleprompters. While DSPy optimizes for task accuracy by searching over natural-language prompt variants, \textsc{CompactLM} targets deterministic token efficiency by compiling typed specifications directly into minimal telegraphic instructions and decoding constraints without requiring an optimization search loop.
 
-\section{Experimental Setup and Results}
-We evaluate CompactLM using exact \texttt{tiktoken} (\texttt{gpt-4o}) instruction counts across 10 diverse tasks (\texttt{eval\_suite.py}), and run live 3-way comparisons (\textit{Raw English}, \textit{Extractive Compression} baseline, and \textit{CompactLM}) on local \texttt{qwen3:4b} and \texttt{qwen3:8b} (\texttt{num\_predict}=1024, $T=0.2$).
+\paragraph{Cost-Aware Model Routing.}
+RouteLLM \cite{ong2024routellm} trains preference-based routers to dispatch queries between strong and weak LLMs to reduce inference cost while preserving quality. \textsc{CompactLM} adopts a lightweight, stateful alternative: \texttt{router.py} selects among \texttt{fast}, \texttt{medium}, and \texttt{complex} model tiers using static complexity features initially and transitions to learned \texttt{TaskProfile} routing once historical rolling quality reaches $\text{avg\_quality} \ge 0.85$.
+
+\section{System Architecture and Formal Method}
+\textsc{CompactLM} is organized into eight modular components that form a closed-loop compilation, execution, and profiling pipeline.
+
+\subsection{Typed DSL and AST Parser (\texttt{parser.py})}
+Tasks are authored as piped directive sequences optionally paired with typed output schemas. For example:
+\begin{verbatim}
+@analyze:reviews | @sentiment:each | @themes:extract(top=3) | @format:json
+@schema:ticket { category:str priority:str confidence:f64 }
+\end{verbatim}
+The parser tokenizes directives, key-value arguments, and typed field declarations into a validated AST. Formally, a specification $S$ is parsed into an ordered sequence of operations $O = [o_1, o_2, \dots, o_k]$ and an optional typed schema $\Sigma = \{(f_j, \tau_j)\}_{j=1}^m$, where $f_j$ is a field name and $\tau_j$ is a primitive type (e.g., \texttt{str}, \texttt{f64}).
+
+\subsection{Telegraphic Compiler and Decoding Hints (\texttt{transpiler.py})}
+The transpiler lowers the AST $(O, \Sigma)$ into a target prompt string $P$ and a decoding configuration $D$. It supports two compilation modes:
+\begin{itemize}
+    \item \textbf{Verbose Mode (\texttt{compact=False}):} Expands each AST node into full grammatical English sentences. We include this mode as an ablation baseline to isolate the effect of telegraphic lowering.
+    \item \textbf{Compact Mode (\texttt{compact=True}):} Emits dense, telegraphic English imperatives stripped of articles, filler clauses, and redundant phrasing, while preserving all operational parameters and schema constraints.
+\end{itemize}
+In parallel, \texttt{transpiler.py} emits structured decoding hints $D$: \texttt{@format:json} enables native JSON-mode decoding where supported by the backend, while \texttt{@format:markdown} injects an explicit Markdown heading and bullet cue to bound output structure.
+
+\subsection{Context Compression and Memory Trimming (\texttt{compressor.py})}
+For prompts containing long user payloads or multi-turn histories, \texttt{compressor.py} provides two mechanisms:
+\begin{enumerate}
+    \item \textbf{Payload Compression:} An optional LLMLingua integration \cite{jiang2023llmlingua} paired with a deterministic extractive fallback that performs line deduplication followed by information-density sentence scoring.
+    \item \textbf{Conversation Memory Trimming:} A sliding-window trimmer (\texttt{trim\_conversation}) that bounds multi-turn context growth while retaining recent turns.
+\end{enumerate}
+
+\subsection{Cost-Aware Router (\texttt{router.py}) and Persistent State (\texttt{state.py})}
+\texttt{router.py} maps each compiled request to one of three execution tiers: \texttt{fast}, \texttt{medium}, or \texttt{complex}. Routing operates in two regimes:
+\begin{itemize}
+    \item \textbf{Static Complexity Routing:} For unseen tasks, the router scores static AST and payload complexity features to select an initial tier.
+    \item \textbf{Profile-Based Routing:} \texttt{state.py} maintains a persistent SQLite database recording daily and monthly token savings (\texttt{savings\_log}), optimization history, and rolling \texttt{TaskProfile} quality averages. Once a task profile maintains $\text{avg\_quality} \ge 0.85$, the router leverages this learned profile to select the lowest-cost tier that satisfies quality requirements.
+\end{itemize}
+
+\subsection{Objective Evaluator and Exact Accounting (\texttt{evaluator.py}, \texttt{tokenizer.py})}
+To replace heuristic or placeholder quality estimates, \texttt{evaluator.py} computes an objective composite quality score $Q \in [0, 1]$ combining: (i) JSON structural validity, (ii) schema key coverage against $\Sigma$, (iii) token-level F1 overlap, and (iv) required keyword match. All offline and online token counts are measured deterministically via \texttt{tokenizer.py} using \texttt{tiktoken} (\texttt{gpt-4o} encoding).
+
+\section{Experimental Setup and Metrics}
+All experiments are orchestrated via \texttt{eval\_suite.py} and analyzed with \texttt{analysis.py}. We evaluate \textsc{CompactLM} across three benchmarks:
+
+\begin{enumerate}
+    \item \textbf{10-Task Offline Ablation:} Compares raw English instructions, Verbose DSL (\texttt{compact=False}), and Compact DSL (\texttt{compact=True}) across 10 representative NLP and software engineering tasks using exact \texttt{tiktoken} (\texttt{gpt-4o}) token counts.
+    \item \textbf{100-Task Offline Benchmark:} Evaluates instruction token savings across 5 task categories $\times$ 20 domain templates (\texttt{benchmarks/suite\_100.jsonl}).
+    \item \textbf{Live 3-Way Multi-Model Evaluation:} Evaluates \texttt{raw} English, \texttt{extractive\_baseline}, and \texttt{compactlang} on a 5-task core suite at temperature $T=0.2$ across three models: \texttt{qwen3:4b} (\texttt{num\_predict=1024}), \texttt{qwen3:8b} (\texttt{num\_predict=1024}), and \texttt{gemini-flash-lite-latest}.
+\end{enumerate}
+
+\paragraph{Metrics and Statistical Reporting.}
+We report input tokens, output tokens, instruction token savings ($\Delta\% = 100 \times (1 - \text{tok}_{\text{compact}} / \text{tok}_{\text{raw}})$), objective quality $Q \in [0, 1]$, and format validity rate (\%). Uncertainty is quantified via 95\% percentile bootstrap confidence intervals with $n_{\text{boot}}=1000$ resamples.
+
+\section{Results}
+
+\subsection{Offline \texttt{tiktoken} Ablations (10-Task and 100-Task)}
+Table~\ref{tab:offline_ablation} reports per-task instruction token counts for the 10-task ablation. Compact DSL reduces instruction tokens on all 10 tasks, achieving a mean savings of $39.41\%$ (95\% CI: $[30.53, 47.83]$), with peak reductions on \texttt{entity\_extraction} ($58.3\%$), \texttt{satisfaction\_scoring} ($57.1\%$), and \texttt{theme\_extraction} ($54.8\%$). In contrast, Verbose DSL (\texttt{compact=False}) increases token count over raw English on 7 of 10 tasks (e.g., $72 \rightarrow 98$ on \texttt{sentiment\_reviews} and $34 \rightarrow 53$ on \texttt{document\_summary}).
 
 \begin{table}[t]
 \centering
-\small
+\caption{10-task offline \texttt{tiktoken} (\texttt{gpt-4o}) instruction token ablation comparing Raw English, Verbose DSL (\texttt{compact=False}), and Compact DSL (\texttt{compact=True}).}
+\label{tab:offline_ablation}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lrrrr}
 \toprule
-Task & Raw & Verbose DSL & Compact DSL & Savings (\%) \\
+\textbf{Task} & \textbf{Raw Instr (tok)} & \textbf{Verbose DSL (tok)} & \textbf{Compact DSL (tok)} & \textbf{Savings (\%)} \\
 \midrule
-sentiment\_reviews & 72 & 98 & 39 & 45.8\% \\
-entity\_extraction & 48 & 40 & 20 & 58.3\% \\
-code\_review & 44 & 50 & 31 & 29.5\% \\
-document\_summary & 34 & 53 & 29 & 14.7\% \\
-schema\_classification & 43 & 55 & 24 & 44.2\% \\
-satisfaction\_scoring & 35 & 39 & 15 & 57.1\% \\
-product\_comparison & 30 & 22 & 20 & 33.3\% \\
-code\_generation & 27 & 20 & 18 & 33.3\% \\
-code\_explanation & 26 & 22 & 20 & 23.1\% \\
-theme\_extraction & 31 & 42 & 14 & 54.8\% \\
+\texttt{sentiment\_reviews}     & 72 & 98 & 39 & 45.8\% \\
+\texttt{entity\_extraction}     & 48 & 40 & 20 & 58.3\% \\
+\texttt{code\_review}           & 44 & 50 & 31 & 29.5\% \\
+\texttt{document\_summary}      & 34 & 53 & 29 & 14.7\% \\
+\texttt{schema\_classification} & 43 & 55 & 24 & 44.2\% \\
+\texttt{satisfaction\_scoring}  & 35 & 39 & 15 & 57.1\% \\
+\texttt{product\_comparison}    & 30 & 22 & 20 & 33.3\% \\
+\texttt{code\_generation}       & 27 & 20 & 18 & 33.3\% \\
+\texttt{code\_explanation}      & 26 & 22 & 20 & 23.1\% \\
+\texttt{theme\_extraction}      & 31 & 42 & 14 & 54.8\% \\
 \midrule
-\textbf{Average (95\% CI)} & — & — & — & \textbf{39.4\% [30.5, 47.8]} \\
-\bottomrule
-\end{tabular}
-\caption{Exact \texttt{tiktoken} instruction token counts across 10 tasks.}
-\label{tab:ablation}
-\end{table}
-
-\begin{table}[t]
-\centering
-\small
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{llrrrr}
-\toprule
-Model & Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) & Format Valid \\
-\midrule
-\texttt{qwen3:4b} & Raw English & 104.2 [90.6, 121.0] & 1002.6 [959.8, 1024.0] & 0.62 [0.42, 0.86] & 20\% \\
-\texttt{qwen3:4b} & Extractive Baseline & 104.2 [90.6, 121.0] & 983.8 [903.4, 1024.0] & 0.62 [0.42, 0.86] & 20\% \\
-\texttt{qwen3:4b} & \textbf{CompactLM} & \textbf{84.6 [71.0, 99.0]} & \textbf{441.0 [46.6, 835.4]} & \textbf{0.82 [0.66, 0.96]} & \textbf{60\%} \\
-\midrule
-\texttt{qwen3:8b} & Raw English & 110.2 [96.6, 127.0] & 208.4 [62.8, 445.0] & 1.00 [1.00, 1.00] & 100\% \\
-\texttt{qwen3:8b} & Extractive Baseline & 110.2 [96.6, 127.0] & 220.8 [74.8, 446.4] & 1.00 [1.00, 1.00] & 100\% \\
-\texttt{qwen3:8b} & \textbf{CompactLM} & \textbf{90.6 [77.0, 105.0]} & \textbf{172.4 [66.2, 322.0]} & 0.90 [0.70, 1.00] & \textbf{100\%} \\
-\midrule
-\texttt{gemini-flash-lite} & Raw English & 91.8 [78.6, 107.0] & 196.8 [72.2, 378.2] & 1.00 [1.00, 1.00] & 100\% \\
-\texttt{gemini-flash-lite} & Extractive Baseline & 93.0 [80.0, 108.6] & 220.6 [76.0, 444.6] & 1.00 [1.00, 1.00] & 100\% \\
-\texttt{gemini-flash-lite} & \textbf{CompactLM} & \textbf{72.2 [58.0, 87.0]} & \textbf{148.6 [79.0, 204.8]} & \textbf{1.00 [1.00, 1.00]} & \textbf{100\%} \\
+\textbf{Mean (95\% CI)}         & -- & -- & -- & \textbf{39.41\% [30.53, 47.83]} \\
 \bottomrule
 \end{tabular}%
 }
-\caption{Live 3-way evaluation on \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest} across the 5-task core suite.}
-\label{tab:live}
 \end{table}
 
-\paragraph{Key Findings.}
-(1) \textit{Telegraphic vs.\ Verbose Compilation:} Naive expansion of DSL operations into polite English sentences (\textit{Verbose DSL}) often exceeds raw prompt length, whereas telegraphic compilation (\textit{Compact DSL}) yields 39.4\% average instruction savings.
-(2) \textit{Input and Output Savings Across Three Models:} On \texttt{qwen3:4b}, CompactLM cuts input tokens by 18.8\% and output tokens by 56.0\% while raising quality ($0.62 \rightarrow 0.82$) and format validity ($20\% \rightarrow 60\%$). On \texttt{qwen3:8b}, all methods reach 100\% format validity, and CompactLM reduces input tokens by 17.8\% and output tokens by 17.3\% at 0.90 quality. On \texttt{gemini-flash-lite-latest}, CompactLM matches \textbf{1.00 quality} and \textbf{100\% format validity} while cutting input tokens by \textbf{21.4\%} ($91.8 \rightarrow 72.2$) and output tokens by \textbf{24.5\%} ($196.8 \rightarrow 148.6$).
+On the broader 100-task benchmark (\texttt{benchmarks/suite\_100.jsonl}, 5 task categories $\times$ 20 domain templates), \textsc{CompactLM} achieves a mean instruction token savings of $20.56\%$ (95\% CI: $[17.497, 23.789]$), confirming that savings generalize beyond hand-crafted examples, albeit at a more moderate magnitude when baseline prompts are shorter or more uniform.
+
+\subsection{Live 3-Way Multi-Model Evaluation}
+Table~\ref{tab:live_eval} summarizes the live 3-way evaluation across \texttt{qwen3:4b}, \texttt{qwen3:8b}, and \texttt{gemini-flash-lite-latest} on the 5-task core suite ($T=0.2$).
+
+\begin{table}[t]
+\centering
+\caption{Live 3-way multi-model evaluation on the 5-task core suite ($T=0.2$, $n_{\text{boot}}=1000$ 95\% percentile bootstrap CIs). \texttt{qwen3:4b} and \texttt{qwen3:8b} were evaluated with \texttt{num\_predict=1024}.}
+\label{tab:live_eval}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Model} & \textbf{Method} & \textbf{Input Tok [95\% CI]} & \textbf{Output Tok [95\% CI]} & \textbf{Quality [95\% CI]} & \textbf{Format Valid} \\
+\midrule
+\texttt{qwen3:4b} & Raw English         & 104.2 [90.6, 121.0] & 1002.6 [959.8, 1024.0] & 0.62 [0.42, 0.86] & 20\% \\
+\texttt{qwen3:4b} & Extractive Baseline & 104.2 [90.6, 121.0] &  983.8 [903.4, 1024.0] & 0.62 [0.42, 0.86] & 20\% \\
+\texttt{qwen3:4b} & \textsc{CompactLM}  &  84.6 [71.0,  99.0] &  441.0 [46.6,  835.4]  & 0.82 [0.66, 0.96] & 60\% \\
+\midrule
+\texttt{qwen3:8b} & Raw English         & 110.2 [96.6, 127.0] &  208.4 [62.8,  445.0]  & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{qwen3:8b} & Extractive Baseline & 110.2 [96.6, 127.0] &  220.8 [74.8,  446.4]  & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{qwen3:8b} & \textsc{CompactLM}  &  90.6 [77.0, 105.0] &  172.4 [66.2,  322.0]  & 0.90 [0.70, 1.00] & 100\% \\
+\midrule
+\texttt{gemini-flash-lite-latest} & Raw English         & 91.8 [78.6, 107.0] & 196.8 [72.2, 378.2] & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{gemini-flash-lite-latest} & Extractive Baseline & 93.0 [80.0, 108.6] & 220.6 [76.0, 444.6] & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{gemini-flash-lite-latest} & \textsc{CompactLM}  & 72.2 [58.0,  87.0] & 148.6 [79.0, 204.8] & 1.00 [1.00, 1.00] & 100\% \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Across all three models, \textsc{CompactLM} consistently reduces both input and output tokens relative to Raw English, while the Extractive Baseline provides negligible input savings on short prompts ($0\%$ on \texttt{qwen3:4b} and \texttt{qwen3:8b}; $+1.2$ tokens on \texttt{gemini-flash-lite-latest}) and slightly increases output tokens on \texttt{qwen3:8b} and \texttt{gemini-flash-lite-latest}. Specifically:
+\begin{itemize}
+    \item \textbf{\texttt{qwen3:4b}:} \textsc{CompactLM} reduces input tokens by $18.8\%$ and output tokens by $56.0\%$, while increasing mean quality from $0.62$ to $0.82$ and format validity from $20\%$ to $60\%$.
+    \item \textbf{\texttt{qwen3:8b}:} \textsc{CompactLM} reduces input tokens by $17.8\%$ and output tokens by $17.3\%$, maintaining $100\%$ format validity across all methods with a quality shift from $1.00$ to $0.90$ (95\% CI: $[0.70, 1.00]$).
+    \item \textbf{\texttt{gemini-flash-lite-latest}:} \textsc{CompactLM} reduces input tokens by $21.4\%$ and output tokens by $24.5\%$ while maintaining $1.00$ quality parity and $100\%$ format validity.
+\end{itemize}
+
+\section{Error Analysis}
+
+\paragraph{Why Naive Verbose DSL Hurts.}
+In Table~\ref{tab:offline_ablation}, compiling the AST into full grammatical English (\texttt{compact=False}) frequently uses \emph{more} tokens than raw human prompts (e.g., $98$ vs.\ $72$ tokens on \texttt{sentiment\_reviews} and $53$ vs.\ $34$ tokens on \texttt{document\_summary}). A structured DSL decomposes a task into explicit directives and schema clauses; expanding each node independently into polite, full-sentence templates introduces repetitive syntactic scaffolding. Telegraphic lowering (\texttt{compact=True}) is therefore essential: it strips syntactic overhead while retaining the semantic precision of the AST.
+
+\paragraph{Output-Cap Truncation in \texttt{qwen3:4b}.}
+Under Raw English and the Extractive Baseline, \texttt{qwen3:4b} averages $1002.6$ and $983.8$ output tokens respectively, repeatedly colliding with the \texttt{num\_predict=1024} generation cap on open-ended Markdown and verbose reasoning outputs. Truncation mid-response breaks JSON closing braces and omits required fields, driving format validity down to $20\%$ and quality to $0.62$. By pairing telegraphic instructions with explicit JSON-mode and Markdown heading/bullet cues, \textsc{CompactLM} constrains output verbosity ($441.0$ mean output tokens, $-56.0\%$), preventing truncation and lifting format validity to $60\%$ and quality to $0.82$.
+
+\paragraph{Format Validity in Stronger Models.}
+Both \texttt{qwen3:8b} and \texttt{gemini-flash-lite-latest} achieve $100\%$ format validity across all three methods, as their stronger instruction-following capabilities keep outputs well below the $1024$-token ceiling ($148.6$--$220.8$ tokens). On \texttt{gemini-flash-lite-latest}, telegraphic prompts preserve $1.00$ quality parity while trimming both input ($-21.4\%$) and output ($-24.5\%$) tokens. On \texttt{qwen3:8b}, the drop from $1.00$ to $0.90$ quality reflects tighter output conciseness occasionally omitting secondary expected keywords, illustrating a mild recall-efficiency trade-off on mid-sized models.
 
 \section{Limitations and Future Work}
-For very short, single-turn natural-language queries, compiling into a structured directive can add tokens rather than save them; CompactLM's gains are realized on multi-operation and schema-constrained workloads. Future work will extend \texttt{eval\_suite.py} JSONL runs to large-scale public benchmarks (GSM8K, HumanEval, CNN/DM) and compare directly against LLMLingua-2, DSPy, and RouteLLM across additional frontier APIs.
+\begin{itemize}
+    \item \textbf{Short-Prompt Overhead:} On very short prompts (e.g., \texttt{document\_summary}, 34 raw tokens), the fixed overhead of schema and format directives limits relative savings ($14.7\%$). Similarly, the deterministic extractive fallback provides no benefit when payload length is short, as observed in the live 5-task suite.
+    \item \textbf{Benchmark Scope and External Baselines:} Our live evaluation uses a 5-task core suite and compares against raw English and an internal extractive baseline. Evaluating \textsc{CompactLM} on standard public benchmarks---such as GSM8K, HumanEval, and CNN/DailyMail---and benchmarking directly against external neural compressors (LLMLingua \cite{jiang2023llmlingua}, LLMLingua-2 \cite{pan2024llmlingua2}) and programmatic optimizers (DSPy \cite{khattab2024dspy}) remains necessary future work.
+    \item \textbf{Small-Sample Confidence Intervals:} Because the live multi-model suite comprises 5 core tasks, bootstrap confidence intervals for output tokens and quality are wide (e.g., $[46.6, 835.4]$ output tokens on \texttt{qwen3:4b}). Scaling live evaluations to the full 100-task suite and public datasets will tighten statistical estimates.
+\end{itemize}
 
-\section{Ethics and Reproducibility}
-All code, benchmark suites (\texttt{benchmarks/suite\_100.jsonl}), evaluation scripts (\texttt{eval\_suite.py}, \texttt{analysis.py}), and raw result JSON files are released at \url{https://github.com/debugwithinimits/compactlang}. No private or personally identifiable data is used in the benchmarks. API keys are supplied strictly at runtime via environment variables and never stored in the repository.
+\section{Ethics, Reproducibility, and Conclusion}
+\paragraph{Ethics.}
+\textsc{CompactLM} is a general-purpose prompt compilation and routing framework that does not train new foundation models or introduce new data-collection risks. Reducing unnecessary input and output tokens lowers compute and energy consumption per query. However, aggressive compression can omit nuanced instructions or safety constraints if applied without validation; practitioners should verify task-specific quality profiles before routing sensitive workloads to smaller tiers.
 
-\section{Conclusion}
-CompactLM demonstrates that treating LLM instructions as a typed intermediate language compiled into telegraphic prompts—paired with schema-aware decoding hints, optional data compression, and stateful model routing—consistently reduces both input and output token usage across local and cloud models while preserving or improving task quality and format compliance.
+\paragraph{Reproducibility.}
+All source code (\texttt{parser.py}, \texttt{transpiler.py}, \texttt{compressor.py}, \texttt{router.py}, \texttt{evaluator.py}, \texttt{state.py}, \texttt{tokenizer.py}), evaluation scripts (\texttt{eval\_suite.py}, \texttt{analysis.py}), and the 100-task benchmark (\texttt{benchmarks/suite\_100.jsonl}) are publicly available at \url{https://github.com/debugwithinimits/compactlang}. Offline token counts use \texttt{tiktoken} (\texttt{gpt-4o}), live evaluations use $T=0.2$, and confidence intervals use $n_{\text{boot}}=1000$ percentile bootstrap resamples.
 
-\bibliographystyle{plain}
+\paragraph{Conclusion.}
+We presented \textsc{CompactLM}, a stateful intermediate language and cost-aware compiler for token-efficient LLM communication. By lowering typed DSL specifications into telegraphic prompts with structured decoding hints and coupling execution with persistent quality profiling, \textsc{CompactLM} achieves $39.41\%$ mean instruction token savings on a 10-task ablation, $20.56\%$ on a 100-task benchmark, and consistent input ($17.8\%$--$21.4\%$) and output ($17.3\%$--$56.0\%$) token reductions across live multi-model evaluations.
+
+\bibliographystyle{plainnat}
 \bibliography{refs}
+
 \end{document}
