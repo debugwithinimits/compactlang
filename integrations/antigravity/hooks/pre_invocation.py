@@ -5,14 +5,18 @@ import json
 import os
 import sys
 
-# Support both pip-installed compactlang and a local repo via COMPACTLANG_REPO.
+# Support both pip-installed compactlang and a local repo via COMPACTLANG_REPO or parent walk.
 repo_override = os.environ.get("COMPACTLANG_REPO")
 if repo_override and repo_override not in sys.path:
     sys.path.insert(0, repo_override)
 else:
-    candidate = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-    if os.path.isfile(os.path.join(candidate, "plugin.py")) and candidate not in sys.path:
-        sys.path.insert(0, candidate)
+    cur = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(6):
+        if os.path.isfile(os.path.join(cur, "plugin.py")):
+            if cur not in sys.path:
+                sys.path.insert(0, cur)
+            break
+        cur = os.path.dirname(cur)
 
 from plugin import PromptOptimizer
 
