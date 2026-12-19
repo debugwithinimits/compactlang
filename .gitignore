@@ -6,3 +6,5 @@ __pycache__/
 *.sqlite
 results_real.json
 .DS_Store
+.venv/
+*.egg-info/

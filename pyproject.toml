@@ -1,6 +1,6 @@
 [build-system]
 requires = ["setuptools>=68", "wheel"]
-build-backend = "setuptools.backends.legacy:build"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "compactlang"
@@ -33,8 +33,8 @@ dev = ["pytest>=7.0"]
 compactlang = "cli:main"
 
 [project.urls]
-Homepage = "https://github.com/parteekjoon/compactlang"
-Repository = "https://github.com/parteekjoon/compactlang"
+Homepage = "https://github.com/debugwithinimits/compactlang"
+Repository = "https://github.com/debugwithinimits/compactlang"
 
 [tool.setuptools]
 py-modules = ["parser", "transpiler", "state", "engine", "cli"]

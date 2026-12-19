@@ -43,6 +43,7 @@ Usage as a middleware/context manager:
 from __future__ import annotations
 
 import json
+import re
 import time
 import functools
 import hashlib
@@ -53,6 +54,40 @@ from dataclasses import dataclass, field
 from parser import CompactParser
 from transpiler import Transpiler
 from state import StateStore, OptimizationRecord
+
+
+FILLER_RE = re.compile(
+    r"^(?:hey|hi|hello|please|kindly|can you|could you|would you|i want you to|"
+    r"i need you to|help me|make me|give me|write me)\b[\s,:-]*",
+    re.IGNORECASE,
+)
+
+
+def extract_compact_spec(text: str) -> str | None:
+    """Return a compact spec if the text explicitly contains @op syntax."""
+    stripped = text.strip()
+    if stripped.startswith("@"):
+        return stripped
+    match = re.search(
+        r"(@[a-zA-Z_][\w:]*(?:\([^)]*\))?(?:\s*\{[^}]*\})?(?:\s*\|\s*@[a-zA-Z_][\w:]*(?:\([^)]*\))?(?:\s*\{[^}]*\})?)*)",
+        stripped,
+    )
+    if match and ("|" in match.group(1) or ":" in match.group(1)):
+        return match.group(1).strip()
+    return None
+
+
+def compact_fallback(text: str) -> tuple[str, str]:
+    """Compress any general or short prompt into a dense compact directive."""
+    cleaned = " ".join(text.strip().split())
+    prev = None
+    while prev != cleaned:
+        prev = cleaned
+        cleaned = FILLER_RE.sub("", cleaned).strip()
+    core = cleaned or text.strip()
+    spec = f"@exec({core[:80]})"
+    prompt = f"Task: {core}. Be concise, direct, and omit filler."
+    return spec, prompt
 
 
 # ─── Core Optimization Engine ────────────────────────────────────
@@ -86,8 +121,10 @@ class PromptOptimizer:
         """
         original_tokens = len(system_prompt) / 4 + len(user_message) / 4
 
-        # Try to detect task type from the prompt
-        detected_spec = self._detect_task(system_prompt, user_message)
+        # Try explicit @... spec first, then task-type detection
+        detected_spec = extract_compact_spec(system_prompt) or extract_compact_spec(user_message)
+        if not detected_spec:
+            detected_spec = self._detect_task(system_prompt, user_message)
 
         if not detected_spec:
             return {
@@ -121,58 +158,73 @@ class PromptOptimizer:
             "compact_spec": detected_spec,
         }
 
-    def optimize_user_message(self, message: str) -> dict:
-        """Optimize a user message if it looks like a prompt template."""
-        original_tokens = len(message) / 4
-
-        # Only optimize messages that look like instructions (not data)
-        instruction_indicators = [
-            "please", "could you", "can you", "i want you to",
-            "i need you to", "analyze", "summarize", "extract",
-            "classify", "review", "generate", "create", "write",
-            "explain", "describe", "compare", "find", "list",
-        ]
-        msg_lower = message.lower()
-        is_instruction = any(ind in msg_lower for ind in instruction_indicators)
-
-        if not is_instruction:
-            return {
-                "optimized_message": message,
-                "was_optimized": False,
-                "original_tokens": int(original_tokens),
-                "optimized_tokens": int(original_tokens),
-                "savings": {"tokens_saved": 0, "percent_saved": 0},
-            }
-
-        # Detect task and build compact spec
-        detected_spec = self._detect_task("", message)
-        if not detected_spec:
-            return {
-                "optimized_message": message,
-                "was_optimized": False,
-                "original_tokens": int(original_tokens),
-                "optimized_tokens": int(original_tokens),
-                "savings": {"tokens_saved": 0, "percent_saved": 0},
-            }
-
-        ast = self.parser.parse(detected_spec)
-        template = self.transpiler.transpile(ast)
-
-        optimized_tokens = template.estimated_input_tokens
+    def _build_user_result(self, original_tokens: float, spec: str, prompt: str, optimized_tokens: int) -> dict:
         tokens_saved = int(original_tokens - optimized_tokens)
-
         self._stats["optimizations"] += 1
         if tokens_saved > 0:
             self._stats["tokens_saved"] += tokens_saved
-
+            self._stats["calls_optimized"] += 1
         return {
-            "optimized_message": template.system_prompt,
+            "optimized_message": prompt,
             "was_optimized": True,
             "original_tokens": int(original_tokens),
             "optimized_tokens": optimized_tokens,
-            "savings": {"tokens_saved": tokens_saved, "percent_saved": round(tokens_saved / max(original_tokens, 1) * 100, 1)},
-            "compact_spec": detected_spec,
+            "savings": {
+                "tokens_saved": tokens_saved,
+                "percent_saved": round(tokens_saved / max(original_tokens, 1) * 100, 1),
+            },
+            "compact_spec": spec,
         }
+
+    def optimize_user_message(self, message: str, always_optimize: bool = True) -> dict:
+        """Optimize any user message (explicit @spec, detected task, or compact fallback)."""
+        stripped = message.strip()
+        if not stripped:
+            return {
+                "optimized_message": message,
+                "was_optimized": False,
+                "original_tokens": 0,
+                "optimized_tokens": 0,
+                "savings": {"tokens_saved": 0, "percent_saved": 0},
+                "compact_spec": None,
+            }
+
+        original_tokens = len(stripped) / 4
+
+        # 1. Explicit @... compact spec
+        detected_spec = extract_compact_spec(stripped)
+        if detected_spec:
+            ast = self.parser.parse(detected_spec)
+            if ast.children:
+                template = self.transpiler.transpile(ast)
+                return self._build_user_result(
+                    original_tokens, detected_spec, template.system_prompt, template.estimated_input_tokens
+                )
+
+        # 2. Task-pattern detection
+        detected_spec = self._detect_task("", stripped)
+        if detected_spec:
+            ast = self.parser.parse(detected_spec)
+            template = self.transpiler.transpile(ast)
+            return self._build_user_result(
+                original_tokens, detected_spec, template.system_prompt, template.estimated_input_tokens
+            )
+
+        # 3. Universal fallback for every other prompt (small or general)
+        if not always_optimize:
+            return {
+                "optimized_message": message,
+                "was_optimized": False,
+                "original_tokens": int(original_tokens),
+                "optimized_tokens": int(original_tokens),
+                "savings": {"tokens_saved": 0, "percent_saved": 0},
+                "compact_spec": None,
+            }
+
+        fallback_spec, fallback_prompt = compact_fallback(stripped)
+        return self._build_user_result(
+            original_tokens, fallback_spec, fallback_prompt, max(1, len(fallback_prompt) // 4)
+        )
 
     def record_call(self, task_type: str, result: dict) -> None:
         """Record an optimization call in the state store."""
@@ -328,7 +380,7 @@ class CompactMessages:
                 kwargs.pop("system", None)
 
         # Record the optimization
-        task_type = opt_result.get("compact_spec", "unknown").split("|")[0].strip()
+        task_type = (opt_result.get("compact_spec") or "unknown").split("|")[0].strip()
         self._optimizer.record_call(task_type, opt_result)
 
         return self._messages.create(**kwargs)

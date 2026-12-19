@@ -79,7 +79,8 @@ result = my_llm_call("Please analyze these reviews...", reviews)
 | **OpenAI** | `from compactlang import CompactOpenAI` |
 | **Google Gemini** | Use `quickstart.py` or direct API |
 | **LiteLLM** | `CompactLiteLLM().patch()` — all 100+ models |
-| **Anything else** | `@optimize` decorator on any function |
+| **Antigravity** | Copy `integrations/antigravity` to `~/.gemini/config/plugins/compactlang` (auto-optimizes every chat prompt via `PreInvocation`) |
+| **Anything else** | `@optimize` decorator or `PromptOptimizer.optimize_user_message(...)` (optimizes `@...` specs, detected tasks, and short prompts) |
 
 Any LLM that accepts system prompts works.
 

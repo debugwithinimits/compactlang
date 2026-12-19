@@ -1,0 +1,12 @@
+{
+  "name": "compactlang",
+  "displayName": "CompactLM",
+  "description": "Token-efficient intermediate language for LLM prompts: transpile compact specs, optimize verbose prompts, and track token savings.",
+  "version": "0.1.0",
+  "repository": "https://github.com/debugwithinimits/compactlang",
+  "suggestedPrompts": [
+    "Transpile @analyze:reviews | @sentiment:each | @format:json with CompactLM",
+    "Optimize this verbose system prompt using CompactLM",
+    "Show CompactLM deployment stats and optimization history"
+  ]
+}
