@@ -1,5 +1,7 @@
 # CompactLM
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25416587.svg)](https://doi.org/10.5281/zenodo.25416587)
+
 A compact intermediate language that minimizes tokens and maximizes output quality across any LLM.
 
 ## What It Does
@@ -105,6 +107,21 @@ python3 -m http.server 8080
 3. **Optimize** — Generates a compressed system prompt (50-70% shorter)
 4. **Execute** — Sends optimized prompt to the LLM, measures quality
 5. **Learn** — Records results, improves detection over time
+
+## Citation
+
+If you use CompactLM in your research, please cite:
+
+```bibtex
+@misc{joon2026compactlm,
+  author       = {Joon, Parteek},
+  title        = {CompactLM: A Stateful Intermediate Language and Cost-Aware Compiler for Token-Efficient LLM Communication},
+  year         = {2026},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25416587},
+  url          = {https://doi.org/10.5281/zenodo.25416587}
+}
+```
 
 ## License
 
