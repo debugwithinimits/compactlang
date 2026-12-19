@@ -28,6 +28,7 @@ dependencies = []
 anthropic = ["anthropic>=0.39"]
 openai = ["openai>=1.0"]
 dev = ["pytest>=7.0"]
+mcp = ["mcp>=1.0"]
 
 [project.scripts]
 compactlang = "cli:main"
