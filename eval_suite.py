@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
@@ -217,6 +218,46 @@ def _make_live_caller(provider: str, api_key: str, model: str | None):
                 "latency_ms": ms,
             }
         return call
+    if provider == "google":
+        def call(system_prompt: str, user_text: str, chosen_model: str) -> tuple[str, dict]:
+            t0 = time.time()
+            if api_key.startswith("AQ."):
+                url = (
+                    f"https://aiplatform.googleapis.com/v1/publishers/google/models/"
+                    f"{chosen_model}:generateContent?key={api_key}"
+                )
+            else:
+                url = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{chosen_model}:generateContent?key={api_key}"
+                )
+            payload = {
+                "system_instruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_text}]}],
+                "generationConfig": {"temperature": 0.2},
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            ms = int((time.time() - t0) * 1000)
+            text = (
+                data.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+            )
+            usage = data.get("usageMetadata", {})
+            return text, {
+                "input_tokens": usage.get("promptTokenCount", 0),
+                "output_tokens": usage.get("candidatesTokenCount", 0),
+                "latency_ms": ms,
+            }
+        return call
     raise ValueError(f"Unsupported provider for live eval: {provider}")
 
 
@@ -227,8 +268,13 @@ def run_live_eval(provider: str, api_key: str, model: str | None = None) -> dict
     transpiler = Transpiler()
     results: list[dict[str, Any]] = []
 
+    default_models = {
+        "openai": "gpt-4o-mini",
+        "anthropic": "claude-sonnet",
+        "google": "gemini-2.5-flash",
+    }
     for task in BENCHMARK_TASKS:
-        default_model = model or ("gpt-4o-mini" if provider == "openai" else "claude-sonnet")
+        default_model = model or default_models.get(provider, "gemini-2.5-flash")
         raw_out, raw_usage = caller(task.raw_prompt, task.data, default_model)
         raw_eval = evaluate_response(raw_out, task.expected_format, task.schema, expected_keywords=task.expected_keywords)
 
@@ -249,7 +295,7 @@ def run_live_eval(provider: str, api_key: str, model: str | None = None) -> dict
 def main() -> None:
     ap = argparse.ArgumentParser(description="CompactLM reproducible research benchmark suite")
     ap.add_argument("--offline", action="store_true", help="Run offline tiktoken + routing ablation")
-    ap.add_argument("--provider", default="anthropic", choices=["anthropic", "openai"])
+    ap.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "google"])
     ap.add_argument("--api-key", default="")
     ap.add_argument("--model", default=None)
     ap.add_argument("--out", default="", help="Optional path to write JSON results")
