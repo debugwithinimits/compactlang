@@ -1,0 +1,171 @@
+{
+  "mode": "live",
+  "provider": "ollama",
+  "results": [
+    {
+      "task": "sentiment_reviews",
+      "raw": {
+        "input_tokens": 139,
+        "output_tokens": 69,
+        "latency_ms": 10284,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "extractive_baseline": {
+        "input_tokens": 139,
+        "output_tokens": 138,
+        "latency_ms": 8944,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "compactlang": {
+        "input_tokens": 106,
+        "output_tokens": 91,
+        "latency_ms": 5603,
+        "quality_score": 0.5,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 0.0,
+        "model": "qwen3:8b"
+      }
+    },
+    {
+      "task": "entity_extraction",
+      "raw": {
+        "input_tokens": 103,
+        "output_tokens": 155,
+        "latency_ms": 8983,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "extractive_baseline": {
+        "input_tokens": 103,
+        "output_tokens": 155,
+        "latency_ms": 9420,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "compactlang": {
+        "input_tokens": 76,
+        "output_tokens": 151,
+        "latency_ms": 8825,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      }
+    },
+    {
+      "task": "code_review",
+      "raw": {
+        "input_tokens": 99,
+        "output_tokens": 667,
+        "latency_ms": 45076,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "extractive_baseline": {
+        "input_tokens": 99,
+        "output_tokens": 652,
+        "latency_ms": 42428,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "compactlang": {
+        "input_tokens": 85,
+        "output_tokens": 456,
+        "latency_ms": 27505,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      }
+    },
+    {
+      "task": "document_summary",
+      "raw": {
+        "input_tokens": 119,
+        "output_tokens": 121,
+        "latency_ms": 7676,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "extractive_baseline": {
+        "input_tokens": 119,
+        "output_tokens": 129,
+        "latency_ms": 7681,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "compactlang": {
+        "input_tokens": 114,
+        "output_tokens": 135,
+        "latency_ms": 8005,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      }
+    },
+    {
+      "task": "schema_classification",
+      "raw": {
+        "input_tokens": 91,
+        "output_tokens": 30,
+        "latency_ms": 1920,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "extractive_baseline": {
+        "input_tokens": 91,
+        "output_tokens": 30,
+        "latency_ms": 1842,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      },
+      "compactlang": {
+        "input_tokens": 72,
+        "output_tokens": 29,
+        "latency_ms": 1814,
+        "quality_score": 1.0,
+        "format_valid": true,
+        "schema_coverage": 1.0,
+        "task_score": 1.0,
+        "model": "qwen3:8b"
+      }
+    }
+  ]
+}

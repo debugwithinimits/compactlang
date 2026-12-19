@@ -53,26 +53,30 @@ schema\_classification & 43 & 55 & 24 & 44.2\% \\
 
 \paragraph{Key Ablation Finding.} Naive expansion of DSL operations into polite English sentences (\textit{Verbose DSL}) uses 296 total instruction tokens versus 241 for raw prompts. Switching to telegraphic compilation (\textit{Compact DSL}) reduces total instruction tokens to 127 (46.8\% average savings).
 
-\paragraph{Live Evaluation on Local \texttt{qwen3:4b}.}
-We evaluate all five tasks live on \texttt{qwen3:4b} (via Ollama, \texttt{num\_predict}=1024, $T=0.2$) comparing \textit{Raw English}, an \textit{Extractive Compression} baseline, and \textit{CompactLM} (\texttt{compact=True} with schema/format-enforced JSON decoding when \texttt{@format:json} is declared). Table~\ref{tab:live} reports mean input tokens, output tokens, objective quality (\texttt{evaluator.py}), and 95\% bootstrap confidence intervals (\texttt{analysis.py}).
+\paragraph{Live Multi-Model Evaluation (\texttt{qwen3:4b} and \texttt{qwen3:8b}).}
+We evaluate all five tasks live on \texttt{qwen3:4b} and \texttt{qwen3:8b} (via Ollama, \texttt{num\_predict}=1024, $T=0.2$) comparing \textit{Raw English}, an \textit{Extractive Compression} baseline, and \textit{CompactLM} (\texttt{compact=True} with schema/format-enforced JSON decoding when \texttt{@format:json} is declared). Table~\ref{tab:live} reports mean input tokens, output tokens, objective quality (\texttt{evaluator.py}), and 95\% bootstrap confidence intervals (\texttt{analysis.py}).
 
 \begin{table}[t]
 \centering
 \small
-\begin{tabular}{lrrrr}
+\begin{tabular}{llrrrr}
 \toprule
-Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) & Format Valid \\
+Model & Method & Input Tok (95\% CI) & Output Tok (95\% CI) & Quality (95\% CI) & Format Valid \\
 \midrule
-Raw English & 104.2 [90.6, 121.0] & 973.0 [871.0, 1024.0] & 0.62 [0.42, 0.86] & 20\% \\
-Extractive Baseline & 104.2 [90.6, 121.0] & 988.8 [918.4, 1024.0] & 0.66 [0.42, 0.90] & 40\% \\
-\textbf{CompactLM} & \textbf{83.2 [69.6, 97.0]} & \textbf{398.0 [47.0, 786.0]} & \textbf{0.86 [0.68, 1.00]} & \textbf{80\%} \\
+\texttt{qwen3:4b} & Raw English & 104.2 [90.6, 121.0] & 1002.6 [959.8, 1024.0] & 0.62 [0.42, 0.86] & 20\% \\
+\texttt{qwen3:4b} & Extractive Baseline & 104.2 [90.6, 121.0] & 983.8 [903.4, 1024.0] & 0.62 [0.42, 0.86] & 20\% \\
+\texttt{qwen3:4b} & \textbf{CompactLM} & \textbf{84.6 [71.0, 99.0]} & \textbf{441.0 [46.6, 835.4]} & \textbf{0.82 [0.66, 0.96]} & \textbf{60\%} \\
+\midrule
+\texttt{qwen3:8b} & Raw English & 110.2 [96.6, 127.0] & 208.4 [62.8, 445.0] & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{qwen3:8b} & Extractive Baseline & 110.2 [96.6, 127.0] & 220.8 [74.8, 446.4] & 1.00 [1.00, 1.00] & 100\% \\
+\texttt{qwen3:8b} & \textbf{CompactLM} & \textbf{90.6 [77.0, 105.0]} & \textbf{172.4 [66.2, 322.0]} & 0.90 [0.70, 1.00] & \textbf{100\%} \\
 \bottomrule
 \end{tabular}
-\caption{Live 3-way evaluation on \texttt{qwen3:4b} across the 5-task suite (input tokens include system instructions and task data).}
+\caption{Live 3-way evaluation on \texttt{qwen3:4b} and \texttt{qwen3:8b} across the 5-task suite (input tokens include system instructions and task data).}
 \label{tab:live}
 \end{table}
 
-On \texttt{qwen3:4b}, CompactLM reduces total input tokens by \textbf{20.2\%} (104.2 $\rightarrow$ 83.2) and output tokens by \textbf{59.1\%} (973.0 $\rightarrow$ 398.0), while increasing mean quality from \textbf{0.62 to 0.86} and format validity from \textbf{20\% to 80\%}.
+Across both model scales, CompactLM consistently reduces both input and output token consumption: on \texttt{qwen3:4b}, it cuts input tokens by \textbf{18.8\%} and output tokens by \textbf{56.0\%} while raising mean quality (\textbf{0.62 $\rightarrow$ 0.82}) and format validity (\textbf{20\% $\rightarrow$ 60\%}); on \texttt{qwen3:8b}, all methods reach \textbf{100\%} format validity, and CompactLM reduces input tokens by \textbf{17.8\%} and output tokens by \textbf{17.3\%} at 0.90 quality.
 
 \section{Limitations}
 For very short, single-turn natural-language queries, compiling into a structured directive can add tokens rather than save them; CompactLM's token savings are realized on multi-operation and schema-constrained workloads. Live quality-parity benchmarks against LLMLingua-2, DSPy, and RouteLLM on standard public datasets remain future work.

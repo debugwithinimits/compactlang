@@ -91,7 +91,7 @@ COMPACT_OPERATION_TEMPLATES: dict[str, str] = {
     "analyze": "analyze input",
     "analyze:reviews": "analyze reviews (sentiment, themes, quality)",
     "analyze:document": "analyze doc (topics, entities, structure)",
-    "sentiment:each": "sentiment/item: pos|neg|neu + score(0-1)",
+    "sentiment:each": "sentiment/item: positive|negative|neutral + score(0-1)",
     "extract:entities": "extract entities (person, org, loc, date, product)",
     "extract:data": "extract structured data",
     "summarize:each": "1-sentence summary/item",
@@ -201,7 +201,7 @@ class Transpiler:
 
         if compact:
             op_str = "; ".join(op.replace("[Then,]", "").strip() for op in operations if op.replace("[Then,]", "").strip())
-            fmt_map = {"json": "JSON only", "markdown": "Markdown with headings/bullets", "csv": "CSV w/ headers", "text": "concise"}
+            fmt_map = {"json": "JSON only", "markdown": "Start with a ## Markdown heading and bullet points", "csv": "CSV w/ headers", "text": "concise"}
             parts = [f"Tasks: {op_str}."] if op_str else []
             if schema:
                 compact_schema = " ".join(schema.split()) if isinstance(schema, str) else ", ".join(f"{k}:{v}" for k, v in schema.items())
