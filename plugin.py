@@ -54,6 +54,8 @@ from dataclasses import dataclass, field
 from parser import CompactParser
 from transpiler import Transpiler
 from state import StateStore, OptimizationRecord
+from tokenizer import count_tokens
+from evaluator import evaluate_response
 
 
 FILLER_RE = re.compile(
@@ -120,7 +122,7 @@ class PromptOptimizer:
             - savings: dict with tokens_saved, percent_saved
             - compact_spec: the detected compact spec (if any)
         """
-        original_tokens = len(system_prompt) / 4 + len(user_message) / 4
+        original_tokens = count_tokens(system_prompt) + count_tokens(user_message)
 
         # Try explicit @... spec first, then task-type detection
         detected_spec = extract_compact_spec(system_prompt) or extract_compact_spec(user_message)
@@ -204,7 +206,7 @@ class PromptOptimizer:
                 "compact_spec": None,
             }
 
-        original_tokens = len(stripped) / 4
+        original_tokens = count_tokens(stripped)
 
         # 1. Explicit @... compact spec
         detected_spec = extract_compact_spec(stripped)
@@ -238,19 +240,30 @@ class PromptOptimizer:
 
         fallback_spec, fallback_prompt = compact_fallback(stripped)
         return self._build_user_result(
-            original_tokens, fallback_spec, fallback_prompt, max(1, len(fallback_prompt) // 4)
+            original_tokens, fallback_spec, fallback_prompt, count_tokens(fallback_prompt)
         )
 
-    def record_call(self, task_type: str, result: dict) -> None:
-        """Record an optimization call in the state store."""
+    def record_call(
+        self,
+        task_type: str,
+        result: dict,
+        response_text: str | None = None,
+        expected_format: str | None = None,
+    ) -> None:
+        """Record an optimization call in the state store with real quality evaluation."""
+        quality = 0.0
+        if response_text is not None:
+            eval_res = evaluate_response(response_text, expected_format=expected_format)
+            quality = eval_res["quality_score"]
+
         record = OptimizationRecord(
             deployment_id=self.deployment_id,
             task_type=task_type,
-            compact_spec=result.get("compact_spec", ""),
+            compact_spec=result.get("compact_spec") or "",
             generated_prompt=result.get("optimized_prompt", ""),
             input_tokens=result.get("original_tokens", 0),
-            output_tokens=0,
-            quality_score=0.8,  # placeholder — real quality scoring needs eval
+            output_tokens=count_tokens(response_text) if response_text else 0,
+            quality_score=quality,
             compression_ratio=result.get("savings", {}).get("percent_saved", 0) / 100 + 1,
             model_used="",
             latency_ms=0,

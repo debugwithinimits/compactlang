@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from parser import ParseNode, NodeType
+from tokenizer import count_tokens
 
 
 @dataclass
@@ -86,6 +87,35 @@ OPERATION_TEMPLATES: dict[str, str] = {
     "format:table": "Return output as a Markdown table.",
 }
 
+COMPACT_OPERATION_TEMPLATES: dict[str, str] = {
+    "analyze": "analyze input",
+    "analyze:reviews": "analyze reviews (sentiment, themes, quality)",
+    "analyze:document": "analyze doc (topics, entities, structure)",
+    "sentiment:each": "sentiment/item: pos|neg|neu + score(0-1)",
+    "extract:entities": "extract entities (person, org, loc, date, product)",
+    "extract:data": "extract structured data",
+    "summarize:each": "1-sentence summary/item",
+    "summarize:bullet": "max 5 bullet summary",
+    "summarize:1sentence": "1-sentence summary",
+    "summarize:2sentence": "2-sentence summary",
+    "summarize:paragraph": "1-paragraph summary",
+    "score:satisfaction": "satisfaction 1-10 + reason",
+    "score:quality": "quality 1-10",
+    "recommend": "actionable recommendations",
+    "recommend:actions": "3-5 actionable recommendations",
+    "themes:extract": "extract themes",
+    "themes:top": "top N themes",
+    "filter": "filter by criteria",
+    "rank": "rank by field",
+    "sort": "sort by field",
+    "code:generate": "write clean code",
+    "code:review": "review bugs/perf/best-practices",
+    "code:explain": "explain code step-by-step",
+    "classify": "classify category",
+    "compare": "compare diffs & similarities",
+    "translate": "translate",
+}
+
 
 class Transpiler:
     """
@@ -101,7 +131,7 @@ class Transpiler:
     def __init__(self) -> None:
         self.templates = dict(OPERATION_TEMPLATES)
 
-    def transpile(self, root: ParseNode, context: dict[str, Any] | None = None) -> PromptTemplate:
+    def transpile(self, root: ParseNode, context: dict[str, Any] | None = None, compact: bool = False) -> PromptTemplate:
         """Convert AST to an optimized prompt template."""
         context = context or {}
         operations: list[str] = []
@@ -145,7 +175,8 @@ class Transpiler:
                     continue
 
                 # Look up template
-                template = self.templates.get(name)
+                template_map = COMPACT_OPERATION_TEMPLATES if compact else self.templates
+                template = template_map.get(name)
                 if template:
                     # Augment with args
                     if child.args:
@@ -154,11 +185,10 @@ class Transpiler:
                             if not k.startswith("_")
                         )
                         if arg_str:
-                            template += f" Parameters: {arg_str}."
+                            template += f" ({arg_str})" if compact else f" Parameters: {arg_str}."
                     operations.append(template)
                 else:
-                    # Fallback: use the operation name directly
-                    operations.append(f"Perform operation: {name}.")
+                    operations.append(name if compact else f"Perform operation: {name}.")
 
             elif child.type == NodeType.PIPE:
                 # Pipe indicates a chain — add transition language
@@ -169,38 +199,47 @@ class Transpiler:
 
         # ── Build the optimized prompt ──────────────────────────────
 
-        system_parts = ["You are a precise data processing assistant."]
-
-        if schema:
-            system_parts.append(f"Output schema:\n{schema}")
-
-        # Combine operations into dense instructions
-        if len(operations) == 1:
-            system_parts.append(operations[0])
+        if compact:
+            op_str = "; ".join(op.replace("[Then,]", "").strip() for op in operations if op.replace("[Then,]", "").strip())
+            fmt_map = {"json": "JSON only", "markdown": "Markdown", "csv": "CSV w/ headers", "text": "concise"}
+            parts = [f"Tasks: {op_str}."] if op_str else []
+            if schema:
+                compact_schema = " ".join(schema.split()) if isinstance(schema, str) else ", ".join(f"{k}:{v}" for k, v in schema.items())
+                parts.append(f"Schema: {compact_schema}.")
+            parts.append(f"Output: {fmt_map.get(output_format, 'concise')}.")
+            system_prompt = " ".join(parts)
         else:
-            system_parts.append("Perform the following operations in order:")
-            for i, op in enumerate(operations, 1):
-                clean_op = op.replace("[Then,]", "").strip()
-                if clean_op:
-                    system_parts.append(f"  {i}. {clean_op}")
+            system_parts = ["You are a precise data processing assistant."]
 
-        # Output format instruction
-        format_instructions = {
-            "json": "Return ONLY valid JSON. No explanations, no markdown code blocks, no preamble.",
-            "markdown": "Return formatted Markdown.",
-            "csv": "Return plain CSV with headers.",
-            "text": "Be concise. No unnecessary preamble or postamble.",
-        }
-        system_parts.append(format_instructions.get(output_format, format_instructions["text"]))
+            if schema:
+                system_parts.append(f"Output schema:\n{schema}")
 
-        system_prompt = "\n".join(system_parts)
+            # Combine operations into dense instructions
+            if len(operations) == 1:
+                system_parts.append(operations[0])
+            else:
+                system_parts.append("Perform the following operations in order:")
+                for i, op in enumerate(operations, 1):
+                    clean_op = op.replace("[Then,]", "").strip()
+                    if clean_op:
+                        system_parts.append(f"  {i}. {clean_op}")
+
+            # Output format instruction
+            format_instructions = {
+                "json": "Return ONLY valid JSON. No explanations, no markdown code blocks, no preamble.",
+                "markdown": "Return formatted Markdown.",
+                "csv": "Return plain CSV with headers.",
+                "text": "Be concise. No unnecessary preamble or postamble.",
+            }
+            system_parts.append(format_instructions.get(output_format, format_instructions["text"]))
+
+            system_prompt = "\n".join(system_parts)
 
         # User prompt — just the data, no explanation
         data_placeholder = "{DATA}"
         user_prompt = f"{data_placeholder}"
 
-        # Estimate tokens (rough: 1 token ≈ 4 chars)
-        estimated = sum(len(p) for p in system_parts) // 4
+        estimated = count_tokens(system_prompt)
 
         return PromptTemplate(
             system_prompt=system_prompt,

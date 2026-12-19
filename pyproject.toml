@@ -29,6 +29,7 @@ anthropic = ["anthropic>=0.39"]
 openai = ["openai>=1.0"]
 dev = ["pytest>=7.0"]
 mcp = ["mcp>=1.0"]
+research = ["tiktoken>=0.7"]
 
 [project.scripts]
 compactlang = "cli:main"
@@ -38,4 +39,4 @@ Homepage = "https://github.com/debugwithinimits/compactlang"
 Repository = "https://github.com/debugwithinimits/compactlang"
 
 [tool.setuptools]
-py-modules = ["parser", "transpiler", "state", "engine", "cli", "plugin", "dashboard", "compressor", "router", "proxy"]
+py-modules = ["parser", "transpiler", "state", "engine", "cli", "plugin", "dashboard", "compressor", "router", "proxy", "tokenizer", "evaluator", "eval_suite"]
