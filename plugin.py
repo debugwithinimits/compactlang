@@ -100,11 +100,12 @@ class PromptOptimizer:
     and records everything for learning.
     """
 
-    def __init__(self, db_path: str = ":memory:", deployment_id: str = "default"):
+    def __init__(self, db_path: str = ":memory:", deployment_id: str = "default", provider: str = ""):
         self.parser = CompactParser()
         self.transpiler = Transpiler()
         self.state = StateStore(db_path)
         self.deployment_id = deployment_id
+        self.provider = provider
         self._stats = {"optimizations": 0, "tokens_saved": 0, "calls_optimized": 0}
 
     def optimize_system_prompt(self, system_prompt: str, user_message: str = "") -> dict:
@@ -148,6 +149,13 @@ class PromptOptimizer:
         if tokens_saved > 0:
             self._stats["tokens_saved"] += tokens_saved
             self._stats["calls_optimized"] += 1
+        self.state.record_savings(
+            self.deployment_id,
+            detected_spec,
+            int(original_tokens),
+            int(optimized_tokens),
+            provider=self.provider,
+        )
 
         return {
             "optimized_prompt": template.system_prompt,
@@ -164,6 +172,13 @@ class PromptOptimizer:
         if tokens_saved > 0:
             self._stats["tokens_saved"] += tokens_saved
             self._stats["calls_optimized"] += 1
+        self.state.record_savings(
+            self.deployment_id,
+            spec,
+            int(original_tokens),
+            int(optimized_tokens),
+            provider=self.provider,
+        )
         return {
             "optimized_message": prompt,
             "was_optimized": True,
@@ -244,10 +259,20 @@ class PromptOptimizer:
         self.state.record_task_execution(task_type, record)
 
     def get_stats(self) -> dict:
-        """Get optimization statistics."""
+        """Get optimization statistics including persisted daily/monthly totals."""
+        summary = self.state.get_savings_summary(self.deployment_id)
         return {
             **self._stats,
+            **summary,
             "learned_profiles": len(self.state.get_all_task_profiles()),
+        }
+
+    def get_savings_report(self, days: int = 30, months: int = 12) -> dict:
+        """Get full summary, day-by-day, and monthly savings report."""
+        return {
+            "summary": self.state.get_savings_summary(self.deployment_id),
+            "daily": self.state.get_daily_savings(days=days, deployment_id=self.deployment_id),
+            "monthly": self.state.get_monthly_savings(months=months, deployment_id=self.deployment_id),
         }
 
     # ── Task Detection ────────────────────────────────────────────

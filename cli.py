@@ -202,6 +202,9 @@ def cmd_stats(args: argparse.Namespace) -> None:
     engine = ExecutionEngine(state)
 
     deployment_id = args.deployment or "default"
+    savings_summary = state.get_savings_summary(deployment_id)
+    daily_savings = state.get_daily_savings(days=30, deployment_id=deployment_id)
+    monthly_savings = state.get_monthly_savings(months=12, deployment_id=deployment_id)
 
     if args.json:
         stats = engine.get_stats(deployment_id)
@@ -209,6 +212,9 @@ def cmd_stats(args: argparse.Namespace) -> None:
         output = {
             "deployment": deployment_id,
             "usage": stats,
+            "savings": savings_summary,
+            "daily_savings": daily_savings,
+            "monthly_savings": monthly_savings,
             "learned_tasks": [
                 {
                     "task_type": p.task_type,
@@ -233,6 +239,23 @@ def cmd_stats(args: argparse.Namespace) -> None:
             label = k.replace("_", " ").title()
             print(f"  {label}: {v}")
 
+        print(f"\n{'='*60}")
+        print(f"  Token Savings ({deployment_id})")
+        print(f"{'='*60}")
+        print(f"  Today:      {savings_summary['today_saved']:,} tokens ({savings_summary['today_calls']} calls)")
+        print(f"  This Month: {savings_summary['month_saved']:,} tokens ({savings_summary['month_calls']} calls)")
+        print(f"  All Time:   {savings_summary['all_time_saved']:,} tokens ({savings_summary['all_time_calls']} calls, {savings_summary['avg_percent_saved']}% avg)")
+
+        if getattr(args, "daily", False) and daily_savings:
+            print(f"\n  Day-by-Day (Last 30 Days):")
+            for row in daily_savings:
+                print(f"    {row['day']}: {row['tokens_saved']:,} saved ({row['calls']} calls)")
+
+        if getattr(args, "monthly", False) and monthly_savings:
+            print(f"\n  Monthly Breakdown:")
+            for row in monthly_savings:
+                print(f"    {row['month']}: {row['tokens_saved']:,} saved ({row['calls']} calls)")
+
         profiles = engine.get_learned_tasks()
         if profiles:
             print(f"\n{'='*60}")
@@ -248,6 +271,17 @@ def cmd_stats(args: argparse.Namespace) -> None:
 
     print()
     state.close()
+
+
+def cmd_dashboard(args: argparse.Namespace) -> None:
+    """Launch the local token-savings dashboard window."""
+    from dashboard import serve_dashboard
+    serve_dashboard(
+        db_path=args.db,
+        deployment_id=args.deployment,
+        port=args.port,
+        open_browser=not args.no_browser,
+    )
 
 
 def cmd_history(args: argparse.Namespace) -> None:
@@ -452,7 +486,15 @@ def main():
 
     # stats
     stats_parser = subparsers.add_parser("stats", help="Show deployment stats")
+    stats_parser.add_argument("--daily", action="store_true", help="Show day-by-day savings")
+    stats_parser.add_argument("--monthly", action="store_true", help="Show monthly savings")
     stats_parser.set_defaults(func=cmd_stats)
+
+    # dashboard
+    dash_parser = subparsers.add_parser("dashboard", help="Open local token-savings dashboard window")
+    dash_parser.add_argument("--port", type=int, default=8765, help="Port to serve dashboard on (default: 8765)")
+    dash_parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
+    dash_parser.set_defaults(func=cmd_dashboard)
 
     # history
     hist_parser = subparsers.add_parser("history", help="Show optimization history")

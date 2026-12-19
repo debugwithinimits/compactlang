@@ -166,11 +166,24 @@ class StateStore:
                     created_at TEXT DEFAULT (datetime('now'))
                 );
 
+                CREATE TABLE IF NOT EXISTS savings_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    deployment_id TEXT NOT NULL,
+                    compact_spec TEXT NOT NULL,
+                    original_tokens INTEGER DEFAULT 0,
+                    optimized_tokens INTEGER DEFAULT 0,
+                    tokens_saved INTEGER DEFAULT 0,
+                    provider TEXT DEFAULT '',
+                    created_at TEXT DEFAULT (datetime('now'))
+                );
+
                 -- Indexes for common queries
                 CREATE INDEX IF NOT EXISTS idx_opt_deployment ON optimizations(deployment_id);
                 CREATE INDEX IF NOT EXISTS idx_opt_task ON optimizations(task_type);
                 CREATE INDEX IF NOT EXISTS idx_opt_created ON optimizations(created_at);
                 CREATE INDEX IF NOT EXISTS idx_usage_deployment ON usage_log(deployment_id);
+                CREATE INDEX IF NOT EXISTS idx_savings_created ON savings_log(created_at);
+                CREATE INDEX IF NOT EXISTS idx_savings_deployment ON savings_log(deployment_id);
             """)
             self._conn.commit()
 
@@ -515,6 +528,122 @@ class StateStore:
             )
             for r in rows
         ]
+
+    # ── Savings Tracking (Daily & Monthly) ───────────────────────
+
+    def record_savings(
+        self,
+        deployment_id: str,
+        compact_spec: str,
+        original_tokens: int,
+        optimized_tokens: int,
+        provider: str = "",
+    ) -> int:
+        """Persist token savings for a single optimization call."""
+        saved = max(0, int(original_tokens) - int(optimized_tokens))
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO savings_log
+                (deployment_id, compact_spec, original_tokens, optimized_tokens, tokens_saved, provider)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (deployment_id, compact_spec, int(original_tokens), int(optimized_tokens), saved, provider),
+            )
+            self._conn.commit()
+        return saved
+
+    def _savings_where(self, deployment_id: str | None) -> tuple[str, tuple[Any, ...]]:
+        if deployment_id:
+            return "WHERE deployment_id = ?", (deployment_id,)
+        return "", ()
+
+    def get_savings_summary(self, deployment_id: str | None = None) -> dict[str, Any]:
+        """Get today, this month, and all-time token savings."""
+        where, params = self._savings_where(deployment_id)
+        and_or_where = "AND" if where else "WHERE"
+        with self._lock:
+            today = self._conn.execute(
+                f"""
+                SELECT COALESCE(SUM(tokens_saved), 0) AS saved, COUNT(*) AS calls
+                FROM savings_log {where} {and_or_where} date(created_at) = date('now')
+                """,
+                params,
+            ).fetchone()
+            month = self._conn.execute(
+                f"""
+                SELECT COALESCE(SUM(tokens_saved), 0) AS saved, COUNT(*) AS calls
+                FROM savings_log {where} {and_or_where} strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')
+                """,
+                params,
+            ).fetchone()
+            total = self._conn.execute(
+                f"""
+                SELECT COALESCE(SUM(tokens_saved), 0) AS saved,
+                       COALESCE(SUM(original_tokens), 0) AS orig,
+                       COALESCE(SUM(optimized_tokens), 0) AS opt,
+                       COUNT(*) AS calls
+                FROM savings_log {where}
+                """,
+                params,
+            ).fetchone()
+
+        orig = total["orig"] or 0
+        saved = total["saved"] or 0
+        avg_pct = round((saved / orig) * 100, 1) if orig > 0 else 0.0
+        return {
+            "today_saved": today["saved"],
+            "today_calls": today["calls"],
+            "month_saved": month["saved"],
+            "month_calls": month["calls"],
+            "all_time_saved": saved,
+            "all_time_calls": total["calls"],
+            "original_tokens": orig,
+            "optimized_tokens": total["opt"] or 0,
+            "avg_percent_saved": avg_pct,
+        }
+
+    def get_daily_savings(self, days: int = 30, deployment_id: str | None = None) -> list[dict[str, Any]]:
+        """Get day-by-day token savings for the last N days."""
+        where, params = self._savings_where(deployment_id)
+        and_or_where = "AND" if where else "WHERE"
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT date(created_at) AS day,
+                       COUNT(*) AS calls,
+                       COALESCE(SUM(original_tokens), 0) AS original_tokens,
+                       COALESCE(SUM(optimized_tokens), 0) AS optimized_tokens,
+                       COALESCE(SUM(tokens_saved), 0) AS tokens_saved
+                FROM savings_log
+                {where} {and_or_where} date(created_at) >= date('now', ?)
+                GROUP BY date(created_at)
+                ORDER BY day DESC
+                """,
+                params + (f"-{days} days",),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_monthly_savings(self, months: int = 12, deployment_id: str | None = None) -> list[dict[str, Any]]:
+        """Get month-by-month token savings for the last N months."""
+        where, params = self._savings_where(deployment_id)
+        and_or_where = "AND" if where else "WHERE"
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT strftime('%Y-%m', created_at) AS month,
+                       COUNT(*) AS calls,
+                       COALESCE(SUM(original_tokens), 0) AS original_tokens,
+                       COALESCE(SUM(optimized_tokens), 0) AS optimized_tokens,
+                       COALESCE(SUM(tokens_saved), 0) AS tokens_saved
+                FROM savings_log
+                {where} {and_or_where} date(created_at) >= date('now', ?)
+                GROUP BY strftime('%Y-%m', created_at)
+                ORDER BY month DESC
+                """,
+                params + (f"-{months} months",),
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def get_system_stats(self) -> dict[str, Any]:
         """Get overall system statistics."""
